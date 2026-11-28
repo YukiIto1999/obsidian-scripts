@@ -1,0 +1,2 @@
+# リポジトリには LF で置く。Windows へ配置するときの改行と BOM は install.ps1 が付ける
+* text=auto eol=lf
