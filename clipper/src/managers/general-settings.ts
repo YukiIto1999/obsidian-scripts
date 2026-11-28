@@ -5,7 +5,8 @@ import { initializeToggles, updateToggleState, initializeSettingToggle } from '.
 import { generalSettings, loadSettings, saveSettings, setLocalStorage, getLocalStorage } from '../utils/storage-utils';
 import { detectBrowser } from '../utils/browser-detection';
 import { createElementWithClass, createElementWithHTML } from '../utils/dom-utils';
-import { createDefaultTemplate, getTemplates, saveTemplateSettings } from '../managers/template-manager';
+import { getTemplates, saveTemplateSettings } from '../managers/template-manager';
+import { createBuiltInTemplates } from '../utils/capture';
 import { updateTemplateList, showTemplateEditor } from '../managers/template-ui';
 import { exportAllSettings, importAllSettings } from '../utils/import-export';
 import { Settings, Template } from '../types/types';
@@ -217,7 +218,6 @@ export function initializeGeneralSettings(): void {
 		initializeLegacyModeToggle();
 		initializeSilentOpenToggle();
 		initializeVaultInput();
-		initializeOpenBehaviorDropdown();
 		initializeKeyboardShortcuts();
 		initializeToggles();
 		setShortcutInstructions();
@@ -226,7 +226,6 @@ export function initializeGeneralSettings(): void {
 		initializeExportImportAllSettingsButtons();
 		initializeHighlighterSettings();
 		initializeExportHighlightsButton();
-		initializeSaveBehaviorDropdown();
 		await initializeUsageChart();
 
 		// Initialize feedback modal close button
@@ -248,7 +247,6 @@ function initializeAutoSave(): void {
 }
 
 function saveSettingsFromForm(): void {
-	const openBehaviorDropdown = document.getElementById('open-behavior-dropdown') as HTMLSelectElement;
 	const showMoreActionsToggle = document.getElementById('show-more-actions-toggle') as HTMLInputElement;
 	const betaFeaturesToggle = document.getElementById('beta-features-toggle') as HTMLInputElement;
 	const legacyModeToggle = document.getElementById('legacy-mode-toggle') as HTMLInputElement;
@@ -259,7 +257,6 @@ function saveSettingsFromForm(): void {
 
 	const updatedSettings = {
 		...generalSettings, // Keep existing settings
-		openBehavior: (openBehaviorDropdown?.value as Settings['openBehavior']) ?? generalSettings.openBehavior,
 		showMoreActionsButton: showMoreActionsToggle?.checked ?? generalSettings.showMoreActionsButton,
 		betaFeatures: betaFeaturesToggle?.checked ?? generalSettings.betaFeatures,
 		legacyMode: legacyModeToggle?.checked ?? generalSettings.legacyMode,
@@ -344,16 +341,6 @@ function initializeSilentOpenToggle(): void {
 	});
 }
 
-function initializeOpenBehaviorDropdown(): void {
-	initializeSettingDropdown(
-		'open-behavior-dropdown',
-		generalSettings.openBehavior,
-		(value) => {
-			saveSettings({ ...generalSettings, openBehavior: value as Settings['openBehavior'] });
-		}
-	);
-}
-
 function initializeResetDefaultTemplateButton(): void {
 	const resetDefaultTemplateBtn = document.getElementById('reset-default-template-btn');
 	if (resetDefaultTemplateBtn) {
@@ -361,31 +348,22 @@ function initializeResetDefaultTemplateButton(): void {
 	}
 }
 
-function initializeSaveBehaviorDropdown(): void {
-    const dropdown = document.getElementById('save-behavior-dropdown') as HTMLSelectElement;
-    if (!dropdown) return;
-
-    dropdown.value = generalSettings.saveBehavior;
-    dropdown.addEventListener('change', () => {
-        const newValue = dropdown.value as 'addToObsidian' | 'copyToClipboard' | 'saveFile';
-        saveSettings({ saveBehavior: newValue });
-    });
-}
-
 export function resetDefaultTemplate(): void {
-	const defaultTemplate = createDefaultTemplate();
 	const currentTemplates = getTemplates();
-	const defaultIndex = currentTemplates.findIndex((t: Template) => t.name === getMessage('defaultTemplateName'));
-	
-	if (defaultIndex !== -1) {
-		currentTemplates[defaultIndex] = defaultTemplate;
-	} else {
-		currentTemplates.unshift(defaultTemplate);
-	}
+	const builtInTemplates = createBuiltInTemplates();
+
+	builtInTemplates.forEach(builtIn => {
+		const index = currentTemplates.findIndex((t: Template) => t.id === builtIn.id);
+		if (index !== -1) {
+			currentTemplates[index] = builtIn;
+		} else {
+			currentTemplates.push(builtIn);
+		}
+	});
 
 	saveTemplateSettings().then(() => {
 		updateTemplateList();
-		showTemplateEditor(defaultTemplate);
+		showTemplateEditor(builtInTemplates[0]);
 	}).catch(error => {
 		console.error('Failed to reset default template:', error);
 		alert(getMessage('failedToResetTemplate'));
@@ -504,17 +482,4 @@ async function handleRating(rating: number) {
 		const modal = document.getElementById('feedback-modal');
 		showModal(modal);
 	}
-}
-
-function initializeSettingDropdown(
-	elementId: string,
-	defaultValue: string,
-	onChange: (newValue: string) => void
-): void {
-	const dropdown = document.getElementById(elementId) as HTMLSelectElement;
-	if (!dropdown) return;
-	dropdown.value = defaultValue;
-	dropdown.addEventListener('change', () => {
-		onChange(dropdown.value);
-	});
 }

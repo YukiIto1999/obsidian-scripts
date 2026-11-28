@@ -2,11 +2,12 @@ import browser from './browser-polyfill';
 import { Settings, ModelConfig, PropertyType, HistoryEntry, Provider, Rating } from '../types/types';
 import { debugLog } from './debug';
 import { copyToClipboard } from 'core/popup';
+import { getDefaultVaults } from './capture';
 
 export type { Settings, ModelConfig, PropertyType, HistoryEntry, Provider, Rating };
 
 export let generalSettings: Settings = {
-	vaults: [],
+	vaults: getDefaultVaults(),
 	betaFeatures: false,
 	legacyMode: false,
 	silentOpen: false,
@@ -117,7 +118,7 @@ export async function loadSettings(): Promise<Settings> {
 	
 	// Load default settings first
 	const defaultSettings: Settings = {
-		vaults: [],
+		vaults: getDefaultVaults(),
 		showMoreActionsButton: false,
 		betaFeatures: false,
 		legacyMode: false,
@@ -183,9 +184,8 @@ export async function loadSettings(): Promise<Settings> {
 		betaFeatures: data.general_settings?.betaFeatures ?? defaultSettings.betaFeatures,
 		legacyMode: data.general_settings?.legacyMode ?? defaultSettings.legacyMode,
 		silentOpen: data.general_settings?.silentOpen ?? defaultSettings.silentOpen,
-		openBehavior: typeof data.general_settings?.openBehavior === 'boolean' 
-			? (data.general_settings.openBehavior ? 'embedded' : 'popup') 
-			: (data.general_settings?.openBehavior ?? defaultSettings.openBehavior),
+		// The toolbar button always opens the one-click capture popup.
+		openBehavior: defaultSettings.openBehavior,
 		highlighterEnabled: data.highlighter_settings?.highlighterEnabled ?? defaultSettings.highlighterEnabled,
 		alwaysShowHighlights: data.highlighter_settings?.alwaysShowHighlights ?? defaultSettings.alwaysShowHighlights,
 		highlightBehavior: data.highlighter_settings?.highlightBehavior ?? defaultSettings.highlightBehavior,

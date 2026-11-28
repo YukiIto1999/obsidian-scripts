@@ -14,8 +14,16 @@ export function unescapeValue(value: string): string {
 	return value.replace(/\\"/g, '"').replace(/\\n/g, '\n');
 }
 
-export function escapeDoubleQuotes(str: string): string {
-	return str.replace(/"/g, '\\"');
+// Escape text for a YAML double-quoted scalar. Backslashes and line breaks must
+// be escaped too, otherwise text such as `C:\dir` or a multi-line selection
+// produces invalid or altered frontmatter.
+export function escapeYamlDoubleQuoted(str: string): string {
+	return str
+		.replace(/\\/g, '\\\\')
+		.replace(/"/g, '\\"')
+		.replace(/\n/g, '\\n')
+		.replace(/\r/g, '\\r')
+		.replace(/\t/g, '\\t');
 }
 
 export function sanitizeFileName(fileName: string): string {

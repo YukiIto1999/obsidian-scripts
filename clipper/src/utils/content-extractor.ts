@@ -46,6 +46,8 @@ function normalizeText(html: string): string {
 interface ContentResponse {
 	content: string;
 	selectedHtml: string;
+	selectionText: string;
+	selectionUnreadable: boolean;
 	extractedContent: ExtractedContent;
 	schemaOrgData: any;
 	fullHtml: string;

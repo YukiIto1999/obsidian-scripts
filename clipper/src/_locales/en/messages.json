@@ -77,6 +77,24 @@
 	"cannotDeleteProvider": {
 		"message": "Cannot delete provider \"$1\" because it is being used by $2 model(s)."
 	},
+	"captureFailed": {
+		"message": "Could not send to Obsidian"
+	},
+	"captureRetry": {
+		"message": "Try again"
+	},
+	"captureSelectionInFrame": {
+		"message": "The selection may be inside an embedded frame, which cannot be read. Click the page text outside the frame, then try again."
+	},
+	"captureSentArticle": {
+		"message": "Article sent to Obsidian"
+	},
+	"captureSentWord": {
+		"message": "Word sent to Obsidian"
+	},
+	"captureWorking": {
+		"message": "Sending to Obsidian…"
+	},
 	"changelog": {
 		"message": "Changelog"
 	},
@@ -283,10 +301,10 @@
 		}
 	},
 	"extensionDescription": {
-		"message": "Save content from the web in a private and durable format that you can access offline. The official browser extension for Obsidian."
+		"message": "Local one-click clipper based on the official Obsidian Web Clipper. Saves an article, or the selected text as a word, straight to Obsidian."
 	},
 	"extensionName": {
-		"message": "Obsidian Web Clipper"
+		"message": "Notes Clipper"
 	},
 	"failedToCopyText": {
 		"message": "Failed to copy text"

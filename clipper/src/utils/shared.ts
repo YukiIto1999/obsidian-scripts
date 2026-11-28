@@ -3,7 +3,7 @@
 // storage-utils, browser globals). All browser-dependent behavior is injected
 // via parameters.
 
-import { sanitizeFileName, getDomain, escapeDoubleQuotes } from './string-utils';
+import { sanitizeFileName, getDomain, escapeYamlDoubleQuoted } from './string-utils';
 import { Property } from '../types/types';
 import dayjs from 'dayjs';
 
@@ -177,7 +177,7 @@ export function generateFrontmatter(
 				if (items.length > 0) {
 					frontmatter += '\n';
 					items.forEach(item => {
-						frontmatter += `  - "${escapeDoubleQuotes(item)}"\n`;
+						frontmatter += `  - "${escapeYamlDoubleQuoted(item)}"\n`;
 					});
 				} else {
 					frontmatter += '\n';
@@ -199,7 +199,7 @@ export function generateFrontmatter(
 				frontmatter += property.value.trim() !== '' ? ` ${property.value}\n` : '\n';
 				break;
 			default:
-				frontmatter += property.value.trim() !== '' ? ` "${escapeDoubleQuotes(property.value)}"\n` : '\n';
+				frontmatter += property.value.trim() !== '' ? ` "${escapeYamlDoubleQuoted(property.value)}"\n` : '\n';
 		}
 	}
 	frontmatter += '---\n';

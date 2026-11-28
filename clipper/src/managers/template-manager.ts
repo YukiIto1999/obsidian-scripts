@@ -3,7 +3,7 @@ import { compressToUTF16, decompressFromUTF16 } from 'lz-string';
 import browser from '../utils/browser-polyfill';
 import { generalSettings } from '../utils/storage-utils';
 import { addPropertyType } from './property-types-manager';
-import { getMessage } from '../utils/i18n';
+import { createBuiltInTemplates } from '../utils/capture';
 
 export let templates: Template[] = [];
 export let editingTemplateIndex = -1;
@@ -48,10 +48,13 @@ export async function loadTemplates(): Promise<Template[]> {
 			templates = loadedTemplates.filter((t: Template | null): t is Template => t !== null);
 		}
 
-		if (templates.length === 0) {
-			console.log('No valid templates found, creating default template');
-			const defaultTemplate = createDefaultTemplate();
-			templates = [defaultTemplate];
+		// One-click capture needs the built-in article and word templates.
+		// Add any that are missing without touching edits to existing ones.
+		const missingBuiltInTemplates = createBuiltInTemplates()
+			.filter(builtIn => !templates.some(template => template.id === builtIn.id));
+		if (missingBuiltInTemplates.length > 0) {
+			console.log('Adding built-in capture templates:', missingBuiltInTemplates.map(template => template.name));
+			templates = [...missingBuiltInTemplates, ...templates];
 			await saveTemplateSettings();
 		}
 
@@ -61,8 +64,7 @@ export async function loadTemplates(): Promise<Template[]> {
 		return templates;
 	} catch (error) {
 		console.error('Error loading templates:', error);
-		const defaultTemplate = createDefaultTemplate();
-		templates = [defaultTemplate];
+		templates = createBuiltInTemplates();
 		await saveTemplateSettings();
 		return templates;
 	}
@@ -108,28 +110,6 @@ async function prepareTemplateForSave(template: Template): Promise<[string[], st
 		return [chunks, `Warning: Template "${template.name}" is ${(compressedData.length / 1024).toFixed(2)}KB, which is approaching the storage limit.`];
 	}
 	return [chunks, null];
-}
-
-export function createDefaultTemplate(): Template {
-	return {
-		id: Date.now().toString() + Math.random().toString(36).slice(2, 11),
-		name: getMessage('defaultTemplateName'),
-		behavior: 'create',
-		noteNameFormat: '{{title}}',
-		path: 'Clippings',
-		noteContentFormat: '{{content}}',
-		context: "",
-		properties: [
-			{ id: Date.now().toString() + Math.random().toString(36).slice(2, 11), name: 'title', value: '{{title}}' },
-			{ id: Date.now().toString() + Math.random().toString(36).slice(2, 11), name: 'source', value: '{{url}}' },
-			{ id: Date.now().toString() + Math.random().toString(36).slice(2, 11), name: 'author', value: '{{author|split:", "|wikilink|join}}' },
-			{ id: Date.now().toString() + Math.random().toString(36).slice(2, 11), name: 'published', value: '{{published}}' },
-			{ id: Date.now().toString() + Math.random().toString(36).slice(2, 11), name: 'created', value: '{{date}}' },
-			{ id: Date.now().toString() + Math.random().toString(36).slice(2, 11), name: 'description', value: '{{description}}' },
-			{ id: Date.now().toString() + Math.random().toString(36).slice(2, 11), name: 'tags', value: 'clippings' }
-		],
-		triggers: []
-	};
 }
 
 export function getEditingTemplateIndex(): number {
@@ -212,11 +192,15 @@ async function updateGlobalPropertyTypes(templates: Template[]): Promise<void> {
 	const defaultTypes: { [key: string]: { type: string, defaultValue: string } } = {
 		'title': { type: 'text', defaultValue: '{{title}}' },
 		'source': { type: 'text', defaultValue: '{{url}}' },
-		'author': { type: 'multitext', defaultValue: '{{author|split:", "|wikilink|join}}' },
+		'author': { type: 'text', defaultValue: '{{author}}' },
 		'published': { type: 'date', defaultValue: '{{published}}' },
 		'created': { type: 'date', defaultValue: '{{date}}' },
+		'saved': { type: 'datetime', defaultValue: '{{date}}' },
 		'description': { type: 'text', defaultValue: '{{description}}' },
-		'tags': { type: 'multitext', defaultValue: 'clippings' }
+		'image': { type: 'text', defaultValue: '{{image}}' },
+		'phrase': { type: 'text', defaultValue: '{{phrase}}' },
+		'source_title': { type: 'text', defaultValue: '{{title}}' },
+		'tags': { type: 'multitext', defaultValue: '' }
 	};
 
 	templates.forEach(template => {

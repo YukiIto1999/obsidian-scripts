@@ -8,7 +8,7 @@ import { initializeIcons, getPropertyTypeIcon } from '../icons/icons';
 import { findMatchingTemplate, initializeTriggers } from '../utils/triggers';
 import { getLocalStorage, setLocalStorage, loadSettings, generalSettings, Settings } from '../utils/storage-utils';
 import { escapeHtml, unescapeValue } from '../utils/string-utils';
-import { loadTemplates, createDefaultTemplate } from '../managers/template-manager';
+import { loadTemplates } from '../managers/template-manager';
 import browser from '../utils/browser-polyfill';
 import { addBrowserClassToHtml, detectBrowser } from '../utils/browser-detection';
 import { createElementWithClass } from '../utils/dom-utils';
@@ -23,6 +23,7 @@ import { sanitizeFileName } from '../utils/string-utils';
 import { saveFile } from '../utils/file-utils';
 import { translatePage, getMessage, setupLanguageAndDirection } from '../utils/i18n';
 import { formatPropertyValue } from '../utils/shared';
+import { initializeCapturePopup } from './direct-capture';
 
 interface ReaderModeResponse {
 	success: boolean;
@@ -39,6 +40,9 @@ let lastSelectedVault: string | null = null;
 const isSidePanel = window.location.pathname.includes('side-panel.html');
 const urlParams = new URLSearchParams(window.location.search);
 const isIframe = urlParams.get('context') === 'iframe';
+// The toolbar popup saves straight away; the embedded iframe, which loads
+// side-panel.html, keeps the manual clipper UI.
+const isCapturePopup = !isSidePanel && !isIframe;
 
 // Memoize compileTemplate with a short expiration and URL-sensitive key
 const memoizedCompileTemplate = memoizeWithExpiration(
@@ -244,15 +248,7 @@ function setupStorageListeners() {
 
 function setupMessageListeners() {
 	browser.runtime.onMessage.addListener((request: any, sender: browser.Runtime.MessageSender, sendResponse: (response?: any) => void) => {
-		if (request.action === "triggerQuickClip") {
-			handleClipObsidian().then(() => {
-				sendResponse({success: true});
-			}).catch((error) => {
-				console.error('Error in handleClipObsidian:', error);
-				sendResponse({success: false, error: error.message});
-			});
-			return true;
-		} else if (request.action === "tabUrlChanged") {
+		if (request.action === "tabUrlChanged") {
 			if (request.tabId === currentTabId) {
 				if (currentTabId !== undefined) {
 					refreshFields(currentTabId);
@@ -279,10 +275,16 @@ function setupMessageListeners() {
 		} else if (request.action === "highlighterModeChanged") {
 			// This message is now handled by checkHighlighterModeState
 		}
+		return undefined;
 	});
 }
 
 document.addEventListener('DOMContentLoaded', async function() {
+	if (isCapturePopup) {
+		await initializeCapturePopup();
+		return;
+	}
+
 	loadedSettings = await loadSettings();
 	if (isIframe) {
 		document.documentElement.classList.add('is-embedded');

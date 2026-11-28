@@ -1,7 +1,8 @@
 {
-	"name": "obsidian-clipper",
+	"name": "notes-clipper",
 	"version": "1.7.1",
-	"description": "Official web clipper for Obsidian.",
+	"private": true,
+	"description": "Notes Clipper: a local one-click Vivaldi/Chromium clipper derived from the official Obsidian Web Clipper 1.7.1.",
 	"bin": {
 		"obsidian-clipper": "./dist/cli.cjs"
 	},

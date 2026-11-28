@@ -1,16 +1,15 @@
 {
 	"manifest_version": 3,
 	"default_locale": "en",
-	"name": "Obsidian Web Clipper",
-	"homepage_url": "https://obsidian.md/",
-	"version": "1.7.1",
-	"description": "Save and highlight web pages in a private and durable format that you can access offline. The official extension for Obsidian.",
+	"name": "Notes Clipper",
+	"version": "1.7.1.1",
+	"version_name": "1.7.1-notes.1",
+	"description": "Local one-click clipper based on the official Obsidian Web Clipper 1.7.1. Saves an article, or the selected text as a word, straight to Obsidian.",
 	"permissions": [
 		"activeTab",
 		"clipboardWrite",
 		"commands",
 		"contextMenus",
-		"sidePanel",
 		"storage",
 		"scripting",
 		"declarativeNetRequest"
@@ -22,9 +21,6 @@
 	],
 	"action": {
 		"default_popup": "popup.html"
-	},
-	"side_panel": {
-		"default_path": "side-panel.html"
 	},
 	"options_ui": {
 		"page": "settings.html",
@@ -61,13 +57,6 @@
 				"mac": "Command+Shift+O"
 			},
 			"description": "__MSG_commandOpenClipper__"
-		},
-		"quick_clip": {
-			"suggested_key": {
-				"default": "Alt+Shift+O",
-				"mac": "Alt+Shift+O"
-			},
-			"description": "__MSG_commandQuickClip__"
 		},
 		"toggle_highlighter": {
 			"suggested_key": {

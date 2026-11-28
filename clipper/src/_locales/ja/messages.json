@@ -77,6 +77,24 @@
 	"cannotDeleteProvider": {
 		"message": "\"$2 モデルで使用中のため、プロバイダー \"$1\" を削除できません。\""
 	},
+	"captureFailed": {
+		"message": "Obsidianへ送信できませんでした"
+	},
+	"captureRetry": {
+		"message": "もう一度送信"
+	},
+	"captureSelectionInFrame": {
+		"message": "選択が埋め込みフレーム内にあり、読み取れない可能性があります。フレームの外のページ上をクリックしてから、もう一度試してください。"
+	},
+	"captureSentArticle": {
+		"message": "記事をObsidianへ送信しました"
+	},
+	"captureSentWord": {
+		"message": "言葉をObsidianへ送信しました"
+	},
+	"captureWorking": {
+		"message": "Obsidianへ送信しています…"
+	},
 	"changelog": {
 		"message": "変更履歴"
 	},
@@ -283,10 +301,10 @@
 		}
 	},
 	"extensionDescription": {
-		"message": "Webコンテンツをプライベートで永続的なオフラインアクセス可能な形式で保存します。Obsidianの公式ブラウザ拡張機能です。"
+		"message": "公式のObsidian Web Clipperをもとにしたローカル用のワンクリック保存拡張です。記事、または選択した文字列を言葉としてObsidianへ直接保存します。"
 	},
 	"extensionName": {
-		"message": "Obsidian Web Clipper"
+		"message": "Notes Clipper"
 	},
 	"failedToCopyText": {
 		"message": "テキストのコピーに失敗しました"

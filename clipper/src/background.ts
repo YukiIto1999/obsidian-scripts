@@ -744,15 +744,6 @@ browser.commands.onCommand.addListener(async (command, tab) => {
 		tab = tabs[0];
 	}
 
-	if (command === 'quick_clip') {
-		if (tab?.id) {
-			openPopup();
-			setTimeout(() => {
-				browser.runtime.sendMessage({action: "triggerQuickClip"})
-					.catch(error => console.error("Failed to send quick clip message:", error));
-			}, 500);
-		}
-	}
 	if (command === "toggle_highlighter" && tab?.id) {
 		await ensureContentScriptLoadedInBackground(tab.id);
 		toggleHighlighterMode(tab.id);
@@ -829,15 +820,6 @@ const debouncedUpdateContextMenu = debounce(async (tabId: number) => {
 				}
 			];
 
-		const browserType = await detectBrowser();
-		if (browserType === 'chrome') {
-			menuItems.push({
-				id: 'open-side-panel',
-				title: browser.i18n.getMessage('openSidePanel'),
-				contexts: ["page", "selection"]
-			});
-		}
-
 		for (const item of menuItems) {
 			await browser.contextMenus.create(item);
 		}
@@ -870,10 +852,6 @@ browser.contextMenus.onClicked.addListener(async (info, tab) => {
 	} else if (info.menuItemId === 'open-embedded' && tab && tab.id) {
 		await ensureContentScriptLoadedInBackground(tab.id);
 		await browser.tabs.sendMessage(tab.id, { action: "toggle-iframe" });
-	} else if (info.menuItemId === 'open-side-panel' && tab && tab.id && tab.windowId) {
-		chrome.sidePanel.open({ tabId: tab.id });
-		sidePanelOpenWindows.add(tab.windowId);
-		await ensureContentScriptLoadedInBackground(tab.id);
 	} else if (info.menuItemId === 'copy-markdown-to-clipboard' && tab && tab.id) {
 		await ensureContentScriptLoadedInBackground(tab.id);
 		await browser.tabs.sendMessage(tab.id, { action: "copyMarkdownToClipboard" });
@@ -1037,9 +1015,10 @@ async function injectReaderScript(tabId: number) {
 	}
 }
 
-// When set to 'reader' or 'embedded', clear the popup so action.onClicked fires
-// instead, handling the action directly without briefly opening the popup.
-const validOpenBehaviors: Settings['openBehavior'][] = ['popup', 'embedded', 'reader'];
+// Notes Clipper always opens the capture popup from the toolbar button. The
+// reader and embedded behaviors would bypass it, so any stored value other
+// than 'popup' is ignored.
+const validOpenBehaviors: Settings['openBehavior'][] = ['popup'];
 
 function parseOpenBehavior(raw: string | undefined): Settings['openBehavior'] {
 	return validOpenBehaviors.includes(raw as Settings['openBehavior']) ? raw as Settings['openBehavior'] : 'popup';

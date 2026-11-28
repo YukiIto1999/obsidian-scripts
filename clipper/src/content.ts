@@ -90,6 +90,8 @@ declare global {
 	interface ContentResponse {
 		content: string;
 		selectedHtml: string;
+		selectionText: string;
+		selectionUnreadable: boolean;
 		extractedContent: { [key: string]: string };
 		schemaOrgData: any;
 		fullHtml: string;
@@ -106,6 +108,34 @@ declare global {
 		wordCount: number;
 		language: string;
 		metaTags: { name?: string | null; property?: string | null; content: string | null }[];
+	}
+
+	// Read the user's selection as HTML and plain text. This must run before
+	// flattenShadowDom() or anything else that can change the DOM, because
+	// that can drop the selection.
+	function captureSelection(): { selectedHtml: string; selectionText: string; selectionUnreadable: boolean } {
+		const selection = window.getSelection();
+		const selectionText = selection ? selection.toString() : '';
+		const focusedTag = document.activeElement?.tagName;
+		const selectionUnreadable = !selectionText.trim() && (focusedTag === 'IFRAME' || focusedTag === 'FRAME');
+
+		let selectedHtml = '';
+		if (selection && selection.rangeCount > 0) {
+			const container = document.createElement('div');
+			container.appendChild(selection.getRangeAt(0).cloneContents());
+			selectedHtml = serializeChildren(container);
+		}
+
+		// Text selected inside <input> or <textarea> has no DOM range contents
+		if (!selectedHtml.trim() && selectionText.trim()) {
+			const paragraph = document.createElement('p');
+			paragraph.textContent = selectionText;
+			const container = document.createElement('div');
+			container.appendChild(paragraph);
+			selectedHtml = serializeChildren(container);
+		}
+
+		return { selectedHtml, selectionText, selectionUnreadable };
 	}
 
 	browser.runtime.onMessage.addListener((request: any, sender, sendResponse) => {
@@ -197,20 +227,11 @@ declare global {
 		}
 
 		if (request.action === "getPageContent") {
+			const { selectedHtml, selectionText, selectionUnreadable } = captureSelection();
+
 			// Flatten shadow DOM before extraction (async, needs main world)
 			const flattenTimeout = new Promise<void>(resolve => setTimeout(resolve, 3000));
 			Promise.race([flattenShadowDom(document), flattenTimeout]).then(async () => {
-				let selectedHtml = '';
-				const selection = window.getSelection();
-
-				if (selection && selection.rangeCount > 0) {
-					const range = selection.getRangeAt(0);
-					const clonedSelection = range.cloneContents();
-					const div = document.createElement('div');
-					div.appendChild(clonedSelection);
-					selectedHtml = serializeChildren(div);
-				}
-
 				// Use parseAsync to ensure async variables like {{transcript}} are available.
 				// If it hangs (e.g. another extension has corrupted fetch), fall back to sync parse.
 				const defuddle = new Defuddle(document, { url: document.URL });
@@ -280,6 +301,8 @@ declare global {
 					published: defuddled.published,
 					schemaOrgData: defuddled.schemaOrgData,
 					selectedHtml: selectedHtml,
+					selectionText: selectionText,
+					selectionUnreadable: selectionUnreadable,
 					site: defuddled.site,
 					title: defuddled.title,
 					wordCount: defuddled.wordCount,
