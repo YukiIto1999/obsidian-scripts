@@ -1,0 +1,8 @@
+{
+  "attachmentFolderPath": "添付",
+  "newFileLocation": "folder",
+  "newFileFolderPath": "受信箱",
+  "alwaysUpdateLinks": true,
+  "trashOption": "local",
+  "promptDelete": true
+}

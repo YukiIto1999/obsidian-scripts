@@ -1,0 +1,27 @@
+{
+  "types": {
+    "aliases": "aliases",
+    "tags": "tags",
+    "cssclasses": "multitext",
+    "type": "text",
+    "title": "text",
+    "source": "text",
+    "source_title": "text",
+    "author": "text",
+    "saved": "datetime",
+    "created": "datetime",
+    "status": "text",
+    "description": "text",
+    "image": "text",
+    "phrase": "text",
+    "parents": "multitext",
+    "project": "checkbox",
+    "started": "date",
+    "finished": "date",
+    "publisher": "text",
+    "genre": "text",
+    "kind": "text",
+    "released": "date",
+    "price": "number"
+  }
+}

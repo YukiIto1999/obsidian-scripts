@@ -1,0 +1,15 @@
+{
+  "types": {
+    "aliases": "aliases",
+    "cssclasses": "multitext",
+    "tags": "tags",
+    "book-title": "text",
+    "book-authors": "multitext",
+    "book-wanted": "checkbox",
+    "book-reading-status": "text",
+    "book-finished-on": "date",
+    "book-ndc": "text",
+    "book-ndc-section": "text",
+    "book-ndc-subsection": "text"
+  }
+}
