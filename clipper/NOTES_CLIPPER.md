@@ -61,17 +61,21 @@ tags:
 `source_title` と本文の「出典」には、抽出したページタイトルをそのまま使います。
 サイト別の名前補正は行いません。
 
-## ビルドと読み込み（Windows）
+## ビルドと読み込み
 
-Node は `C:\Users\y-itoh\AppData\Local\mise\installs\node\24.12.0` を使います。
+WSL のこのディレクトリで、nixpkgs の Node 24 を使ってビルドします。`package-lock.json` は `package.json` と同期してあるので、`npm ci` で同じ依存がそろいます。
 
-```powershell
-cd D:\NotesTools\Clipper
-npm install      # 済み。公式の package-lock.json が npm 11 の npm ci と整合しないため npm install を使用
-npm run build:chrome
+```bash
+nix shell nixpkgs#nodejs_24 -c bash -c 'npm ci && npm run build:chrome'
 ```
 
-出力は `D:\NotesTools\Clipper\dist` と `D:\NotesTools\Clipper\builds\notes-clipper-1.7.1-chrome.zip` です。Vivaldi で `vivaldi://extensions` を開き、デベロッパーモードをオンにして「パッケージ化されていない拡張機能を読み込む」から `dist` を選びます。
+出力は `dist` と `builds/notes-clipper-1.7.1-chrome.zip` です。2026-11-28 にこの手順でビルドした `dist` は、それまで Vivaldi が読み込んでいた `D:\NotesTools\Clipper\dist` と全 62 ファイルが一致しました。
+
+リポジトリの直下で `install.ps1` を実行すると、`dist` が `D:\NotesTools\Clipper\dist` へ配置されます。Vivaldi はこのフォルダを「パッケージ化されていない拡張機能」として読み込んでいるので、配置した後に `vivaldi://extensions` で Notes Clipper を再読み込みします。新しい PC では、デベロッパーモードをオンにして「パッケージ化されていない拡張機能を読み込む」から同じフォルダを選びます。
+
+## 公式の更新の取り込み
+
+公式のコードをそのまま取り込んだ commit（「公式 Obsidian Web Clipper 1.7.1 の取り込み」）と、改造を当てた commit（「Notes Clipper の改造の適用」）を分けてあります。改造の差分は、この 2 つの commit の間の `clipper/` の差分です。新しい版を取り込むときは、公式の新しい版をそのまま取り込む commit を作ってから、この差分を当て直します。
 
 ## 前提
 
@@ -106,7 +110,7 @@ npm run build:chrome
 - 画像ファイルは保存しません。本文と `image` は元の URL のままです（添付フォルダは使いません）。
 - `http` / `https` のページが対象です。`chrome://`、拡張機能ページ、ストアのページは保存できません。`file://` は未検証です。
 - 同じ秒に同じタイトルで保存した場合は、Obsidian が名前に番号を付けます（上書きはしません）。
-- 更新は、手動でビルドして読み込み直します。
+- 更新は、ビルドして配置し、読み込み直します。
 - Firefox／Safari／CLI／API のビルドは保守していません。
 
 ## ライセンス
