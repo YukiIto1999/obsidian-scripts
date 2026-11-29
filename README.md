@@ -35,7 +35,7 @@ Windows の PC で使っている Obsidian のノートを、スマホと同期�
 `install.ps1` は PowerShell 7 で、Windows 側から実行します。WSL の checkout を開くと実行ポリシーで止められるので、`-ExecutionPolicy Bypass` を付けます。先に `-WhatIf` で変更する内容を確かめます。
 
 ```powershell
-$repo = '\\wsl.localhost\NixOS\home\nixos\projects\personal\obsidian-scripts'
+$repo = '\\wsl.localhost\NixOS\home\nixos\environment\obsidian-scripts'
 pwsh -NoProfile -ExecutionPolicy Bypass -File "$repo\install.ps1" -WhatIf
 pwsh -NoProfile -ExecutionPolicy Bypass -File "$repo\install.ps1"
 ```

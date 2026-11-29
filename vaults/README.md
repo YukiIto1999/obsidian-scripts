@@ -18,7 +18,7 @@
 Obsidian で設定を変えたら、Windows 側で `capture.ps1` を実行し、差分を見て commit します。Vault 側で消えた設定は、ここからも消えます。
 
 ```powershell
-$repo = '\\wsl.localhost\NixOS\home\nixos\projects\personal\obsidian-scripts'
+$repo = '\\wsl.localhost\NixOS\home\nixos\environment\obsidian-scripts'
 pwsh -NoProfile -ExecutionPolicy Bypass -File "$repo\vaults\capture.ps1"
 ```
 
