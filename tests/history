@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 値もファイル名も表示しない。公開する履歴だけを調べ、ほかのリモート参照は含めない。
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+[[ $(git rev-parse --is-shallow-repository) == false ]] || { echo '履歴全体が必要です。' >&2; exit 1; }
+git log HEAD --format='%ae%n%ce' | awk '
+  !/@users\.noreply\.github\.com$/ && $0 != "noreply@github.com" { bad = 1 }
+  END { if (bad) { print "履歴に公開用ではないメールアドレスがあります。" > "/dev/stderr"; exit 1 } }'
+git -c core.quotePath=false log --no-renames --full-history -m --format= --name-only HEAD | awk '
+  tolower($0) ~ /(^|\/)(\.obsidian\/|workspace[^/]*\.json$|bookmarks\.json$|plugins\/[^/]+\/data\.json$|\.env($|\.)|[^/]+\.dpapi$)/ { bad = 1 }
+  END { if (bad) { print "履歴に端末専用のファイルがあります。" > "/dev/stderr"; exit 1 } }'
+echo '公開用のメールアドレスと履歴内のファイルを確認しました。'

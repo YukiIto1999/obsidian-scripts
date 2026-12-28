@@ -1,0 +1,3 @@
+# この旧版の 1 行は DPAPI で復号した SecureString を PtrToStringBSTR で変換する式で、値を含まない。
+# 現行版は環境変数を使わない。ほかのコミット、行、規則は除外しない。
+0010bb5a59ce8051c17d53b0df0edb8d71489fd8:backup/backup.ps1:generic-password:11
