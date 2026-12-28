@@ -1,50 +1,69 @@
 # バックアップ
 
-`D:\Notes` を restic 0.19.1 で `E:\NotesBackups\restic-notes` へ暗号化して保存します。同期は削除も相手へ伝えるので、バックアップの代わりにはなりません。消したノートや壊れたノートは、ここから戻します。
-
-## file と設定
-
-| 項目 | 値 |
-|---|---|
-| 実行 | タスク「Notes restic バックアップ」が毎日 21 時に `backup.ps1` を Windows PowerShell 5.1 で実行する。21 時に PC が止まっていれば、次に起動したときに実行する |
-| 対象 | `D:\Notes`（`.trash` を除く）、タグ `notes` |
-| 保存先 | `E:\NotesBackups\restic-notes` |
-| 残す世代 | 日ごと 7、週ごと 4、月ごと 6。保存のたびに `forget --prune` で整理する |
-| ログ | `D:\NotesTools\restic\last-run.log`（毎回上書き） |
+`D:\Notes` を毎晩 21 時に restic 0.19.1 で暗号化し、`E:\NotesBackups\restic-notes` に保存します。同期では削除も相手に伝わるので、消したノートを取り戻すにはバックアップを使います。
 
 ## パスワード
 
-restic のパスワードは 2 か所にあります。
+新しい PC には、外付けディスクの**既存のリポジトリ**と、そのパスワードが必要です。リポジトリを初期化し直さないでください。パスワードの正本は dotfiles-wsl の sops の `notes/restic_password` です。Windows 側では、登録したユーザーの DPAPI で暗号化した `D:\NotesTools\restic\password.dpapi` を使います。別の PC にこのファイルを移しても使えません。
 
-- `D:\NotesTools\restic\password.dpapi`：`backup.ps1` が読む file です。この Windows ユーザーの DPAPI で暗号化してあり、Windows を入れ直すと復号できなくなります。
-- dotfiles-wsl の sops の `notes/restic_password`：値の正本です。WSL では `/run/secrets/notes/restic_password` に配備されます。
-
-新しい PC や Windows を入れ直した後は、WSL から値を標準入力で渡して `password.dpapi` を作り直します。値は画面とコマンド引数に出しません。
+登録するには、WSL でこのリポジトリのルートから次を実行します。値は画面に表示せず、標準入力で渡します。
 
 ```bash
-cat /run/secrets/notes/restic_password | \
-  pwsh.exe -NoProfile -ExecutionPolicy Bypass -File backup/set-password.ps1
+'/mnt/c/Program Files/PowerShell/7/pwsh.exe' -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+  -File "$(wslpath -w "$PWD/backup/set-password.ps1")" \
+  < /run/secrets/notes/restic_password
 ```
 
-パスワードを変えるときは、restic の鍵を変えた後に、sops の値と `password.dpapi` の両方を新しい値にします。
+登録済みなら上書きせずに止まります。Windows を入れ直して以前のファイルが残っているときや、restic の鍵と sops の値を更新したときだけ、`-File backup/set-password.ps1` の後に `-Replace` を付けてください。これは Windows 側の登録を入れ替えるだけで、リポジトリの鍵は変えません。
 
 ## 確かめ方
 
-WSL から、リポジトリに書き込まずに世代の一覧を見られます。
+以下の PowerShell の例は、このリポジトリのルートから Windows の PowerShell 7 で実行します。restic はあらかじめ `D:\NotesTools\restic\restic.exe` に配置しておきます。
 
-```bash
-nix shell nixpkgs#restic -c restic -r /mnt/e/NotesBackups/restic-notes \
-  --password-file /run/secrets/notes/restic_password --no-lock snapshots
+```powershell
+& .\backup\check.ps1
 ```
+
+パスワードを復号してリポジトリを開き、タグ `notes` が付いた最新の世代の `/D/Notes` に、[同期プロファイル](../sync/notes.prf)の Vault がそろっているかを確認します。成功すると世代の ID の先頭 8 文字が表示されます。ロックやキャッシュは作りません。ノートの中身までは検査しません。
 
 ## 復元
 
-戻すときは、いったん別のフォルダへ取り出してから必要なノートを写します。`D:\Notes` へ直接戻すと、戻した内容がそのまま同期でスマホへも伝わるためです。
+### 新しい PC にすべての Vault を戻す
 
-```bash
-nix shell nixpkgs#restic -c restic -r /mnt/e/NotesBackups/restic-notes \
-  --password-file /run/secrets/notes/restic_password \
-  restore latest --target /tmp/notes-restore
+Obsidian を閉じ、同期とバックアップのタスクを登録する前に実行します。`D:\Notes` が既にある場合は、空でも復元しません。`-WhatIf` で復元元と復元先を確認してから、同じコマンドから `-WhatIf` を外して実行します。
+
+```powershell
+& .\backup\restore.ps1 -Source Restic -WhatIf
 ```
 
-Windows で保存したので、取り出したファイルは `/tmp/notes-restore/D/Notes/...` に並びます。特定の世代から戻すときは、`latest` の代わりに `snapshots` で見た ID を指定します。取り出したフォルダは書き込みできない権限で戻ることがあるので、片付けるときは `chmod -R u+w /tmp/notes-restore` の後に消します。
+- `-Source Restic` は、上の確認に通った世代の `/D/Notes` を復元します。プラグイン本体、設定、画面の状態も、保存されていれば戻ります。実行時に `restic restore --verify` で復元したファイルの内容を照合します。`-WhatIf` ではファイルを取り出しません。
+- `-Source Drive` は、`G:\マイドライブ\Vault` から同期対象だけをコピーします。`workspace.json` や書庫の book-props の接続情報など、プロファイルの `ignore` に該当するものは写しません。復元後に端末ごとの接続を設定し直してください。
+
+実行時は復元先の隣に作業用フォルダーを作ります。各 Vault に `.obsidian` と、その外（`.trash` を除く）に Markdown のノートがあることを確認してから、作業用フォルダーを `D:\Notes` に移します。Vault の過不足やリンク、読み取りエラーがあれば移しません。同期もタスクの登録もしません。途中で PC が停止した場合は、再実行する前に `D:\Notes` と、隣に残っている `.notes-restore-…` の内容を確認してください。
+
+### 一部のノートだけを戻す
+
+既存の `D:\Notes` に復元データを重ねると、その変更がスマホにも伝わります。最新の世代なら、別の未作成のフォルダーを指定して取り出し、必要なノートだけを選んでください。
+
+```powershell
+& .\backup\restore.ps1 -Source Restic -Notes D:\Notes-Recovered
+```
+
+古い世代は WSL から選べます。`snapshots` で ID を確認し、次の例の `ID` と置き換えます。
+
+```bash
+repo=/mnt/e/NotesBackups/restic-notes
+key=/run/secrets/notes/restic_password
+nix shell nixpkgs#restic -c restic -r "$repo" --password-file "$key" --no-lock snapshots --tag notes
+target=$(mktemp -d) && nix shell nixpkgs#restic -c restic -r "$repo" --password-file "$key" \
+  --no-lock restore ID:/D/Notes --target "$target" --verify
+printf '%s\n' "$target"
+```
+
+Windows の絶対パス `D:\Notes` は、[restic の保存形式](https://github.com/restic/restic/blob/v0.19.1/internal/archiver/tree_test.go)では `/D/Notes` になります。[`ID:/D/Notes` と範囲を指定](https://restic.readthedocs.io/en/stable/050_restore.html)したので、表示されたフォルダーの直下に各 Vault が並びます。
+
+## 自動バックアップ
+
+タスク「Notes restic バックアップ」が `backup.ps1` を Windows PowerShell 5.1 で実行します。21 時に PC が止まっていれば、次の起動時に実行します。結果は `D:\NotesTools\restic\last-run.log` に毎回上書きします。
+
+`.trash` を除いて保存し、成功した世代にだけ `notes` タグを付けます。日ごと 7、週ごと 4、月ごと 6 世代を残し、`forget --prune` で整理します。一部のファイルを読めなかった場合（[restic の終了コード 3](https://restic.readthedocs.io/en/stable/075_scripting.html#exit-codes)）も失敗として扱い、古い世代を整理しません。保存の途中でできた `notes-pending` の世代は自動復元や整理の対象外です。以前のスクリプトでは、一部しか読めなかった世代にも `notes` タグが付いています。必要なノートが見当たらない場合は、さらに前の世代も確認してください。
