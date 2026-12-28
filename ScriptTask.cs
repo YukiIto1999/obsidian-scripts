@@ -50,6 +50,8 @@ namespace NotesTools
                     start.EnvironmentVariables["NOTES_TASK_SCRIPT"] = script;
                     break;
                 case ".ps1":
+                    // Inheriting PowerShell 7's modules breaks ConvertTo-SecureString in Windows PowerShell 5.1.
+                    start.EnvironmentVariables.Remove("PSModulePath");
                     start.FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
                     start.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\"";
                     break;
