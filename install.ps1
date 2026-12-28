@@ -4,42 +4,27 @@
   このリポジトリの同期とバックアップの仕組みを D:\NotesTools へ配置し、タスクとショートカットを登録する。
 
 .DESCRIPTION
-  何度実行してもよい。内容が同じ file は書き換えない。
-  Unison の同期状態（D:\NotesTools\Sync\state の archive とログ）と、restic のパスワード file には触れない。
-  -WhatIf を付けると、変更する内容だけを表示する。
+  -PrepareOnly で道具だけを配置する。登録前に両側の Vault とバックアップの読み出しを確認する。
+  Unison の同期状態と restic のパスワードには触れない。-WhatIf で変更内容を表示する。
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param()
+param(
+  [switch]$PrepareOnly,
+  [ValidateNotNullOrEmpty()][string]$Root = 'D:\NotesTools'
+)
 $ErrorActionPreference = 'Stop'
+if ([Console]::IsOutputRedirected) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
+if (-not $PrepareOnly -and $Root -ne 'D:\NotesTools') {
+  throw '配置先の指定は -PrepareOnly のときだけ使えます。'
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $repo = $PSScriptRoot
-$root = 'D:\NotesTools'
-$user = "$env:USERDOMAIN\$env:USERNAME"
-
-# 道具は版と SHA-256 を固定し、公式の配布物から取る。版を上げるときはこの表を書き換える
-$tools = @(
-  @{
-    Name      = 'Unison 2.54.0'
-    Url       = 'https://github.com/bcpierce00/unison/releases/download/v2.54.0/unison-2.54.0-windows-x86_64.zip'
-    ZipSha256 = '8E0C9070824DC7E3F207D54C8AFDEC1AF55AC26AF2740D0D5D7B6E00C44D5FAB'
-    Exe       = "$root\Sync\unison\bin\unison.exe"
-    ExeSha256 = '35C50719ABA21B57AB6A0110A4038C9D5C019EEA24D7F024AF59F1E4D6C1059D'
-    # 同期は文字の UI だけを使うが、unison.exe は同じ bin の DLL を読むので bin を丸ごと置く
-    Entry     = 'unison-2.54.0-windows-x86_64/bin/'
-  }
-  @{
-    Name      = 'restic 0.19.1'
-    Url       = 'https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_windows_amd64.zip'
-    ZipSha256 = 'DA948AD707ED690426473AABA2046CD61F8F90F6F0E7DAB6BE0D5796531DE67D'
-    Exe       = "$root\restic\restic.exe"
-    ExeSha256 = 'B0DD1FD21EEA5D8FE1325F55F7118213C21F36DE8A261E04C0624A5AB9FD7830'
-    Entry     = 'restic_0.19.1_windows_amd64.exe'
-  }
-)
+. "$repo\tools.ps1"
 
 function Install-Tool([hashtable]$Tool) {
-  if ((Test-Path -LiteralPath $Tool.Exe) -and (Get-FileHash -LiteralPath $Tool.Exe).Hash -eq $Tool.ExeSha256) {
+  if ((Test-Path -LiteralPath $Tool.Exe) -and (Get-FileHash -LiteralPath $Tool.Exe).Hash -eq $Tool.ExeSha256 -and
+      (-not $Tool.Entry.EndsWith('/') -or (Test-Path -LiteralPath (Join-Path (Split-Path $Tool.Exe) 'libwinpthread-1.dll')))) {
     Write-Host "変更なし: $($Tool.Name)"
     return
   }
@@ -122,8 +107,14 @@ function Register-NotesTask([string]$Name, [string]$Description, [string]$Script
   }
 }
 
+if (-not $PrepareOnly) {
+  . "$repo\diagnostics\checks.ps1"
+  $problems = @(Get-NotesVaultProblems -Vaults "$repo\vaults" -Notes 'D:\Notes' -Drive 'G:\マイドライブ\Vault')
+  if ($problems) { throw "同期を登録できません。`n$($problems -join "`n")" }
+}
+
 # 1. 道具
-foreach ($tool in $tools) { Install-Tool $tool }
+foreach ($tool in Get-NotesTools $root) { Install-Tool $tool }
 
 # 2. 同期（Unison）。state には前回の同期状態が残っているので、profile だけを書き換える
 Install-Text "$repo\sync\sync.cmd" "$root\Sync\sync.cmd" 'CmdAscii'
@@ -131,14 +122,28 @@ Install-Text "$repo\sync\SyncNotes.cmd" "$root\Sync\SyncNotes.cmd" 'CmdAscii'
 Install-Text "$repo\sync\notes.prf" "$root\Sync\state\notes.prf" 'Utf8Lf'
 
 # 3. バックアップ（restic）
+Install-Text "$repo\backup\restic.ps1" "$root\restic\restic.ps1" 'PowerShell'
 Install-Text "$repo\backup\backup.ps1" "$root\restic\backup.ps1" 'PowerShell'
-if (-not (Test-Path -LiteralPath "$root\restic\password.dpapi")) {
-  Write-Warning "restic のパスワード file がありません。backup/README.md の手順で $root\restic\password.dpapi を作ってください。"
-}
-
-# 4. タスク。スクリプトの種類にかかわらず、最初からコンソールを開かない。
 $runner = Join-Path $root 'ScriptTask.exe'
 Install-ScriptTask
+
+# 4. Clipper。同期先にあるノートにはミラーを使わない。
+$dist = "$repo\clipper\dist"
+if (Test-Path -LiteralPath "$dist\manifest.json") {
+  if ($PSCmdlet.ShouldProcess("$root\Clipper\dist", 'Clipper の配置')) {
+    $null = robocopy $dist "$root\Clipper\dist" /MIR /XJ /R:2 /W:1 /NJH /NJS /NFL /NDL /NP
+    if ($LASTEXITCODE -ge 8) { throw "Clipper の配置に失敗しました（robocopy $LASTEXITCODE）。" }
+    Write-Host "配置しました: $root\Clipper\dist（vivaldi://extensions で再読み込みする）"
+  }
+}
+else {
+  Write-Warning 'clipper/dist がないので Clipper は配置しません。WSL で bash notes prepare existing を実行してください。'
+}
+if ($PrepareOnly) { return }
+
+# 5. 資格情報と保存先を読み取れない PC ではタスクを一つも登録しない。
+& "$repo\backup\check.ps1"
+$user = "$env:USERDOMAIN\$env:USERNAME"
 Register-NotesTask 'Notes Vault 同期' 'D:\Notes の Vault を Google ドライブの Vault と同期' "$root\Sync\sync.cmd" `
   @(
     (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 15)),
@@ -149,7 +154,7 @@ Register-NotesTask 'Notes restic バックアップ' 'D:\Notes を E:\NotesBacku
   (New-ScheduledTaskTrigger -Daily -At '21:00') `
   (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2))
 
-# 5. デスクトップの「ノートを同期」
+# 6. デスクトップの「ノートを同期」
 $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ノートを同期.lnk'
 if ($PSCmdlet.ShouldProcess($link, 'ショートカットの作成')) {
   $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
@@ -160,17 +165,4 @@ if ($PSCmdlet.ShouldProcess($link, 'ショートカットの作成')) {
   if (Test-Path -LiteralPath $obsidian) { $shortcut.IconLocation = "$obsidian,0" }
   $shortcut.Save()
   Write-Host "作成しました: $link"
-}
-
-# 6. Clipper。ビルドしてある場合だけ、Vivaldi が読み込むフォルダへ写す
-$dist = "$repo\clipper\dist"
-if (Test-Path -LiteralPath "$dist\manifest.json") {
-  if ($PSCmdlet.ShouldProcess("$root\Clipper\dist", 'Clipper の配置')) {
-    $null = robocopy $dist "$root\Clipper\dist" /MIR /NJH /NJS /NFL /NDL /NP
-    if ($LASTEXITCODE -ge 8) { throw "Clipper の配置に失敗しました（robocopy $LASTEXITCODE）。" }
-    Write-Host "配置しました: $root\Clipper\dist（vivaldi://extensions で再読み込みする）"
-  }
-}
-else {
-  Write-Host 'clipper/dist が無いので Clipper は配置しません（ビルドの手順は clipper/NOTES_CLIPPER.md）。'
 }

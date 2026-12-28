@@ -54,7 +54,7 @@ try {
   $drive = 'G:\マイドライブ\Vault'
   $repository = 'E:\NotesBackups\restic-notes'
   $runner = "$root\ScriptTask.exe"
-  $reinstall = 'install.ps1 で配置し直してください。'
+  $reinstall = 'bash notes prepare existing で配置し直してください。'
 
   Show-Check 'Windows PowerShell 5.1' ([IO.File]::Exists("$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe")) 'Windows の PowerShell を有効にしてください。'
   Show-Check 'Obsidian' ([IO.File]::Exists("$env:LOCALAPPDATA\Programs\Obsidian\Obsidian.exe") -or
@@ -112,7 +112,7 @@ try {
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
     $shortcutOK = $shortcut.TargetPath -eq "$root\Sync\SyncNotes.cmd" -and -not $shortcut.Arguments -and $shortcut.WorkingDirectory -eq "$root\Sync"
   }
-  Show-Check 'デスクトップの「ノートを同期」' $shortcutOK $reinstall
+  Show-Check 'デスクトップの「ノートを同期」' $shortcutOK '同期対象を確認してから bash notes activate で登録し直してください。'
 
   $built = "$PSScriptRoot/clipper/dist/manifest.json"
   Show-Check 'Notes Clipper' ((Test-NotesText $built "$root/Clipper/dist/manifest.json") -and

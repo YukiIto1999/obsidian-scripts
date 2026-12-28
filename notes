@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+bash notes prepare drive|restic|existing [--what-if]  復元または更新。タスクは登録しない
+bash notes activate [--what-if]                       同期と世代バックアップを登録
+bash notes doctor [--check-backup]                    Windows の配置を診断
+bash notes check                                      ビルドと隔離テスト
+EOF
+}
+invalid() { usage >&2; exit 2; }
+case "${1:-}" in
+  help|--help|-h) usage; exit 0 ;;
+  prepare) [[ $# == 2 || ( $# == 3 && $3 == --what-if ) ]] || invalid
+    case "$2" in drive|restic|existing) ;; *) invalid ;; esac ;;
+  activate) [[ $# == 1 || ( $# == 2 && $2 == --what-if ) ]] || invalid ;;
+  doctor) [[ $# == 1 || ( $# == 2 && $2 == --check-backup ) ]] || invalid ;;
+  check) [[ $# == 1 ]] || invalid ;;
+  *) invalid ;;
+esac
+
+pwsh='/mnt/c/Program Files/PowerShell/7/pwsh.exe'
+if [[ ! -x $pwsh ]]; then
+  echo 'Windows に PowerShell 7 をインストールしてください。' >&2
+  exit 1
+fi
+windows() {
+  local script=$1
+  shift
+  "$pwsh" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/$script")" "$@"
+}
+build() {
+  (cd clipper && nix shell nixpkgs#nodejs_24 -c bash -ec 'npm ci --ignore-scripts --no-audit --no-fund && npm run build:chrome -- --output-clean')
+}
+options=()
+case "${!#}" in
+  --what-if) options=(-WhatIf) ;;
+  --check-backup) options=(-CheckBackup) ;;
+esac
+case $1 in
+  prepare)
+    input=/dev/null
+    if [[ $# == 2 ]]; then
+      if [[ ! -f /mnt/d/NotesTools/restic/password.dpapi ]]; then
+        input=/run/secrets/notes/restic_password
+        [[ -s $input && -r $input ]] || { echo "dotfiles-wsl で $input を配備してください。" >&2; exit 1; }
+      fi
+      build
+    else
+      echo '予定: WSL で Notes Clipper をビルド（npm ci、build:chrome）'
+    fi
+    windows prepare.ps1 -Source "$2" "${options[@]}" < "$input" ;;
+  activate) windows install.ps1 "${options[@]}" ;;
+  doctor) windows doctor.ps1 "${options[@]}" ;;
+  check) build; windows tests/check.ps1 ;;
+esac
