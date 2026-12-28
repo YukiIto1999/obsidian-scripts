@@ -18,6 +18,7 @@ Unison は環境変数 `UNISON` が指す `D:\NotesTools\Sync\state` を作業�
 - `confirmbigdel` は、同期する場所の片側の中身が丸ごと消えたように見えるときに同期を止めます。
 - 次のファイルは端末ごとに違うので、同期しません。
   - `workspace.json`、`workspace-mobile.json`（Obsidian の画面の状態）
+  - `書庫/.obsidian/plugins/book-props/data.json`（その PC の接続設定）。既にドライブにある古い写しは削除しません。スマホの FolderSync でも同じファイルを除外します。
   - 名前に `.nosync` を含むもの
   - `device-lock-*`（True Recall の端末ロック）、`*.tacitpart`
 - 競合は自動で上書きせず、Unison はそのファイルを飛ばして残します。ログに `skipped` が出たら、両方の内容を見て片方を直してから同期し直します。

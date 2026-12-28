@@ -1,30 +1,32 @@
 # Vault の設定
 
-各 Vault の `.obsidian` のうち、自分で決めた設定を `vaults/<Vault 名>/` に写して、変更の履歴を残します。Vault の設定は同期でスマホにも複製されますが、変更の前の状態には戻せないためです。正本は Vault 側で、ここは記録です。
+ここには公開できる設定だけを置きます。ブックマーク、独自のプロンプト、API キー、Book Props とブラウザー拡張の接続情報は含みません。新しい PC では、まず Google ドライブか [restic のバックアップ](../backup/README.md) から `.obsidian` を含む Vault 全体を戻してください。
 
-## 写すもの
+## 足りない設定を戻す
 
-| 写すもの | 写さないもの |
-|---|---|
-| `.obsidian` 直下の JSON（コアプラグイン、外観、テンプレート、プロパティの型など） | `workspace*.json`（Obsidian が開くたびに書き換える画面の状態） |
-| `plugins/<id>/manifest.json`（入れているプラグインと版） | `plugins/<id>/main.js`、`styles.css`（プラグイン本体） |
-| `plugins/<id>/data.json`（プラグインの設定） | |
-| `snippets/*.css`（自分で書いた CSS） | |
-
-プラグインの設定に API key などの値が入っていると、`capture.ps1` は写さずに止まります。
-
-## 写し方
-
-Obsidian で設定を変えたら、Windows 側で `capture.ps1` を実行し、差分を見て commit します。Vault 側で消えた設定は、ここからも消えます。
+Obsidian を閉じ、Windows の PowerShell 7 でリポジトリのルートから実行します。`-Notes` には各 Vault が並ぶ親フォルダーを指定します。
 
 ```powershell
-$repo = '\\wsl.localhost\NixOS\home\nixos\environment\obsidian-scripts'
-pwsh -NoProfile -ExecutionPolicy Bypass -File "$repo\vaults\capture.ps1"
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\vaults\restore.ps1 -Notes D:\Notes -WhatIf
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\vaults\restore.ps1 -Notes D:\Notes
 ```
 
-## 戻し方
+`-WhatIf` で作成先を確かめてから、同じコマンドを `-WhatIf` なしで実行します。[同期する Vault](../sync/notes.prf) が一つでも欠けていれば、書き込む前に止まります。先に不足分を戻してから再実行してください。
 
-1. 各 Vault の `manifest.json` の版で、プラグインを入れます。book-props も、ほかのコミュニティ プラグインと同じく Obsidian の設定（コミュニティ プラグイン → 閲覧）から入れます。決まった版を入れるときは、その版の [GitHub の Release](https://github.com/YukiIto1999/book-props/releases) の `main.js` と `manifest.json` を使います。
-2. Obsidian を閉じてから、`vaults/<Vault 名>/` の中身を `D:\Notes\<Vault 名>\.obsidian` へ写し、Obsidian を開き直します。
+`restore.ps1` は、各 Vault の `.obsidian` にないファイルだけを作ります。プラグインの `portable.json` は `plugins/<id>/data.json` として戻します。既にファイルがあれば、不足している項目があっても追記や上書きはしません。もう一度実行しても作成先が表示されなければ、設定ファイルは揃っています。
 
-book-props の `data.json` には、ブラウザー拡張との接続の情報（`grant`）が入っています。接続はやり直しになるので、戻した後に book-props の設定から接続し直します。
+`plugins/<id>/manifest.json` は版の記録です。プラグイン本体と一緒に Vault から戻すため、このスクリプトでは写しません。本体がなければ、記録した版を確認して Obsidian のコミュニティプラグインから入れ直します。Book Props の接続が使えなければ、プラグインの設定でブラウザー拡張と接続し直してください。
+
+## 設定の変更を記録する
+
+Obsidian で設定を変えたらアプリを閉じ、次の順に実行します。
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\vaults\capture.ps1 -Notes D:\Notes -WhatIf
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\vaults\capture.ps1 -Notes D:\Notes
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\vaults\check.ps1
+```
+
+`capture.ps1` は [公開する項目と値の一覧](portable.ps1) に従って、保存先、外観、プラグインの有効・無効、テンプレート、プロパティの型、プラグインの版と設定を記録します。Book Props は本の保存先だけ、True Recall は復習の間隔や表示、バックアップなどの設定が対象です。Vault 側にないファイルは記録を残し、未登録のファイルや項目は取り込みません。Vault には書き込みません。
+
+`check.ps1` は実際の Vault を開かず、リポジトリにあるファイルと設定を検査します。登録済みの項目に許可していない値が入っているときは、値を表示せずに止まります。新しい設定を記録するときは、公開できる項目と値だけを一覧に加えてください。検査が通ったら、コミットの前に差分を確認します。

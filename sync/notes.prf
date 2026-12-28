@@ -9,6 +9,7 @@ mountpoint = 学習
 mountpoint = 書庫
 ignore = Name workspace.json
 ignore = Name workspace-mobile.json
+ignore = Path 書庫/.obsidian/plugins/book-props/data.json
 ignore = Name *.nosync*
 ignore = Name device-lock-*
 ignore = Name *.tacitpart

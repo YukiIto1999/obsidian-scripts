@@ -1,0 +1,22 @@
+# 個人のデータと、実行した PC にだけ残すもの
+.env
+.env.*
+*.dpapi
+*.log
+*.lnk
+*.exe
+*.zip
+*.pem
+*.key
+*.pfx
+.obsidian/
+.trash/
+/Notes/
+/NotesTools/
+/work/
+/vaults/**/workspace*.json
+/vaults/**/bookmarks.json
+/vaults/**/plugins/*/data.json
+/vaults/**/plugins/*/main.js
+/vaults/**/plugins/*/styles.css
+/vaults/**/snippets/
