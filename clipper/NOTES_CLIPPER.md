@@ -1,6 +1,6 @@
 # Notes Clipper
 
-公式 [Obsidian Web Clipper](https://github.com/obsidianmd/obsidian-clipper) 1.7.1（commit `c2fbae9645332ecf8d05dcf281483693b5054213`）を元にした、Windows の Vivaldi（Chromium）向けローカル拡張です。公開・配布はしません。
+公式 [Obsidian Web Clipper](https://github.com/obsidianmd/obsidian-clipper) 1.7.1（commit `c2fbae9645332ecf8d05dcf281483693b5054213`）を元にした、Windows の Vivaldi（Chromium）向けローカル拡張です。[MIT ライセンス](LICENSE)のもとで改変しています。ストアには配布しません。
 
 ツールバーのアイコンを 1 回クリックすると、ポップアップが開いて Obsidian への送信まで自動で進みます。ポップアップの「送信しました」は、ブラウザから Obsidian へ URI を渡した時点の表示で、ファイルが保存されたことの確認ではありません。
 
