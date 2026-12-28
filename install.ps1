@@ -89,7 +89,32 @@ function Install-Text([string]$From, [string]$To, [ValidateSet('CmdAscii', 'Powe
   }
 }
 
-function Register-NotesTask([string]$Name, [string]$Description, $Action, $Trigger, $Settings) {
+function Install-ScriptTask {
+  $source = Join-Path $repo 'ScriptTask.cs'
+  $version = (Get-FileHash -LiteralPath $source).Hash
+  if ((Test-Path -LiteralPath $runner) -and [Diagnostics.FileVersionInfo]::GetVersionInfo($runner).ProductVersion -eq $version) {
+    Write-Host "変更なし: $runner"
+    return
+  }
+  if (-not $PSCmdlet.ShouldProcess($runner, '自動実行用のプログラムを作成')) { return }
+
+  # PowerShell 7.1 以降の Add-Type は WindowsApplication を作れない。
+  $temp = Join-Path $root ([IO.Path]::GetRandomFileName() + '.exe')
+  try {
+    & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command {
+      param($source, $version, $temp)
+      $ErrorActionPreference = 'Stop'
+      $code = "[assembly: System.Reflection.AssemblyInformationalVersion(`"$version`")]`n" + [IO.File]::ReadAllText($source)
+      Add-Type -TypeDefinition $code -OutputAssembly $temp -OutputType WindowsApplication
+    } -Args $source, $version, $temp
+    if ($LASTEXITCODE -ne 0) { throw "自動実行用のプログラムを作成できませんでした: $LASTEXITCODE" }
+    [IO.File]::Move($temp, $runner, $true)
+  }
+  finally { [IO.File]::Delete($temp) }
+}
+
+function Register-NotesTask([string]$Name, [string]$Description, [string]$ScriptPath, $Trigger, $Settings) {
+  $action = New-ScheduledTaskAction -Execute $runner -Argument "`"$ScriptPath`""
   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
   if ($PSCmdlet.ShouldProcess($Name, 'タスクの登録')) {
     Register-ScheduledTask -TaskName $Name -Description $Description -Action $Action -Trigger $Trigger -Settings $Settings -Principal $principal -Force | Out-Null
@@ -111,17 +136,16 @@ if (-not (Test-Path -LiteralPath "$root\restic\password.dpapi")) {
   Write-Warning "restic のパスワード file がありません。backup/README.md の手順で $root\restic\password.dpapi を作ってください。"
 }
 
-# 4. タスク。cmd を直接起動すると窓が一瞬出るので、隠した PowerShell から呼ぶ
-$powershell = "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
-Register-NotesTask 'Notes Vault 同期' 'D:\Notes の Vault を Google ドライブの Vault と同期' `
-  (New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -NoLogo -NonInteractive -WindowStyle Hidden -Command `"& '$root\Sync\sync.cmd'; exit `$LASTEXITCODE`"") `
+# 4. タスク。スクリプトの種類にかかわらず、最初からコンソールを開かない。
+$runner = Join-Path $root 'ScriptTask.exe'
+Install-ScriptTask
+Register-NotesTask 'Notes Vault 同期' 'D:\Notes の Vault を Google ドライブの Vault と同期' "$root\Sync\sync.cmd" `
   @(
     (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 15)),
     (New-ScheduledTaskTrigger -AtLogOn -User $user)
   ) `
   (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew)
-Register-NotesTask 'Notes restic バックアップ' 'D:\Notes を E:\NotesBackups\restic-notes へ暗号化して世代保存' `
-  (New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$root\restic\backup.ps1`"") `
+Register-NotesTask 'Notes restic バックアップ' 'D:\Notes を E:\NotesBackups\restic-notes へ暗号化して世代保存' "$root\restic\backup.ps1" `
   (New-ScheduledTaskTrigger -Daily -At '21:00') `
   (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2))
 
