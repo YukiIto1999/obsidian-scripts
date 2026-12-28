@@ -141,8 +141,10 @@ if (-not $PrepareOnly) {
     $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
     if (-not (Test-NotesShortcutOwned $target $root $previousRoot)) { throw "別の対象を開くショートカットは置き換えません: $link" }
   }
-  $problems = @(Get-NotesVaultProblems -Vaults "$repo\vaults" -Notes $settings.Notes -Drive $settings.Drive)
-  if ($problems) { throw "タスクを登録できません。`n$($problems -join "`n")" }
+  if ($sync -or $backup) {
+    $problems = @(Get-NotesVaultProblems -Vaults "$repo\vaults" -Notes $settings.Notes -Drive $settings.Drive)
+    if ($problems) { throw "タスクを登録できません。`n$($problems -join "`n")" }
+  }
 }
 
 # 1. 道具。使わない役割の道具は置かず、以前に置いたものと同期状態は消さない。
@@ -157,12 +159,13 @@ Install-Text "$repo\config.ps1" "$root\config.ps1" 'PowerShell'
 # 2. 設定の写しと Unison の profile。動いているタスクの同期先と保存先を変えるので、
 #    設定を変えたときは、確認を伴う activate でだけ書き換える。
 $installed = "$root\notes.json"
-$current = $null
-if (Test-Path -LiteralPath $installed) {
-  try { $current = Read-NotesConfig $installed } catch { $current = $null }
+$applyConfig = if (-not $PrepareOnly) { $true }
+elseif ([IO.File]::Exists($installed)) {
+  try { Test-NotesConfigEqual (Read-NotesConfig $installed) $settings }
+  catch { $false }
+} else {
+  -not ([IO.File]::Exists("$root\Sync\state\notes.prf") -or [IO.File]::Exists("$root\restic\backup.ps1"))
 }
-$existing = [IO.File]::Exists($installed) -or [IO.File]::Exists("$root\Sync\state\notes.prf") -or [IO.File]::Exists("$root\restic\backup.ps1")
-$applyConfig = -not $PrepareOnly -or -not $existing -or ($current -and (Test-NotesConfigEqual $current $settings))
 if ($applyConfig) {
   Install-Content ((ConvertTo-NotesConfigJson $settings) + "`n") $installed 'Utf8Lf'
 }
@@ -188,21 +191,9 @@ if ($backup -and $applyConfig) {
 $runner = Join-Path $root 'ScriptTask.exe'
 if ($sync -or $backup) { Install-ScriptTask }
 
-# 5. Clipper。同期先にあるノートにはミラーを使わない。
-$dist = "$repo\clipper\dist"
-if (Test-Path -LiteralPath "$dist\manifest.json") {
-  if ($PSCmdlet.ShouldProcess("$root\Clipper\dist", 'Clipper の配置')) {
-    $null = robocopy $dist "$root\Clipper\dist" /MIR /XJ /R:2 /W:1 /NJH /NJS /NFL /NDL /NP
-    if ($LASTEXITCODE -ge 8) { throw "Clipper の配置に失敗しました（robocopy $LASTEXITCODE）。" }
-    Write-Host "配置しました: $root\Clipper\dist（vivaldi://extensions で再読み込みする）"
-  }
-}
-else {
-  Write-Warning 'clipper/dist がないので Clipper は配置しません。WSL で bash notes prepare existing を実行してください。'
-}
 if ($PrepareOnly) { return }
 
-# 6. この PC に割り当てた役割だけを登録する。
+# 5. この PC に割り当てた役割だけを登録する。
 $user = "$env:USERDOMAIN\$env:USERNAME"
 if ($sync) {
   Register-NotesTask $syncSpec `
@@ -220,7 +211,7 @@ if ($backup) {
 }
 else { Disable-NotesTask $backupSpec }
 
-# 7. デスクトップの「ノートを同期」。同期しない PC では、以前に作ったものだけを消す。
+# 6. デスクトップの「ノートを同期」。同期しない PC では、以前に作ったものだけを消す。
 if (-not $sync) {
   if ([IO.File]::Exists($link)) {
     $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
@@ -230,7 +221,7 @@ if (-not $sync) {
       Write-Host "削除しました: $link"
     }
   }
-  if (-not $backup) { Write-Host 'この PC では同期もバックアップも使いません。ノートは手元にだけあります。' }
+  if (-not $backup) { Write-Host 'この PC では同期もバックアップも使いません。' }
 }
 elseif ($PSCmdlet.ShouldProcess($link, 'ショートカットの作成')) {
   $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)

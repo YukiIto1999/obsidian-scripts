@@ -28,6 +28,8 @@ $result = $secret | & $pwsh @argsSetup -Source Drive 2>&1
 if (($result -join "`n").Contains($secret)) { throw '標準入力の値が出力されました。' }
 if ($LASTEXITCODE -ne 0) { throw "新規導入に失敗: $result" }
 if ((Get-Content -LiteralPath "$notes\書庫\ノート.md") -ne '復元元: 書庫') { throw 'ノートが戻っていません。' }
+if (Test-Path -LiteralPath "$tools\BookProps") { throw 'ストア版の利用に手動版まで配置しました。' }
+& "$repo\book-props.ps1" -Notes $notes -Tools $tools
 if ((Get-Content -LiteralPath "$tools\BookProps\chrome\manifest.json" -Raw | ConvertFrom-Json).version -ne $version) { throw '拡張と書庫の版が異なります。' }
 if ((Get-FileHash "$repo\clipper\dist\popup.js").Hash -ne (Get-FileHash "$tools\Clipper\dist\popup.js").Hash) { throw 'ビルドした拡張が配置されていません。' }
 if ((Get-Content -Raw -LiteralPath "$notes\書庫\.obsidian\plugins\book-props\data.json").Contains('device-only')) { throw '端末の設定まで復元されました。' }
@@ -51,6 +53,18 @@ Copy-Item -LiteralPath "$tools\Sync\unison" -Destination "$($layout.tools)\Sync"
 if ($LASTEXITCODE -or (Test-Path -LiteralPath "$($layout.tools)\restic") -or
     -not (Test-Path -LiteralPath "$($layout.tools)\Sync\state\notes.prf")) { throw '同期専用の配置に失敗しました。' }
 # 配置先の変更は prepare だけでは反映しない。
+. "$repo\config.ps1"
+. "$repo\diagnostics\checks.ps1"
+$syncTask = (Get-NotesTaskSpecs $layout)[0]
+$task = @{ State = 'Ready'; Actions = @(@{ Execute = $syncTask.Runner; Arguments = "`"$($syncTask.Script)`"" }) }
+$tasks = @{ $syncTask.Name = $task }
+foreach ($target in $layout.drive, "$Root\別の同期先") {
+  $desired = $layout.Clone()
+  $desired.drive = $target
+  $blocked = $false
+  try { Assert-NotesInstallTarget $desired $tasks -PrepareOnly } catch { $blocked = $_.Exception.Message -match '無効' }
+  if (-not $blocked) { throw "同期タスクが有効な配置を更新しようとしました: $target" }
+}
 $layout.drive = "$Root\新しい同期先"
 $layout | ConvertTo-Json | Set-Content -LiteralPath $config
 & "$repo\install.ps1" -PrepareOnly -Config $config

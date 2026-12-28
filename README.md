@@ -46,15 +46,21 @@ bash notes prepare restic
 
 `prepare` は Notes Clipper をビルドし、同期する PC には Unison を、バックアップを取る PC には restic を検証して配置します。バックアップを使い、Windows に鍵がないときだけ標準入力からパスワードを受け取り、現在のユーザーの DPAPI で暗号化します。プレビューではビルド、ダウンロード、鍵の作成を行いません。未配置の道具や鍵が必要な検査は実行時に行います。
 
-`drive` と `restic` では復元先の `notes` があれば止まります。中身は消さないでください。復元先がなければ一時フォルダーに取り出し、5 つの Vault にノートと `.obsidian` があることを確認してから移します。プラグイン本体は Vault から戻し、[公開用の設定](vaults/README.md)は足りないファイルだけを補います。書庫の Book Props と同じ版の拡張も取得します。
+`drive` と `restic` では復元先の `notes` があれば止まります。中身は消さないでください。復元先がなければ一時フォルダーに取り出し、5 つの Vault にノートと `.obsidian` があることを確認してから移します。プラグイン本体は Vault から戻し、[公開用の設定](vaults/README.md)は足りないファイルだけを補います。
 
 **途中で止まったら**、エラーの原因を直し、`notes` がまだなければ同じコマンドを、復元済みなら `bash notes prepare existing` を実行します。`prepare` は以前のタスクを止めません。
 
 ### 3. 復元した内容を確認する
 
 1. Obsidian で各フォルダーを Vault として開き、最近編集したノートと学習の復習履歴を確認します。学習の True Recall と書庫の Book Props が有効か確認します。
-2. `vivaldi://extensions` でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」で `tools` の中の `Clipper\dist` を選びます。Book Props はストア版を使っている場合、書庫のプラグインと版がそろっているか確認します。ストア版を使わない場合だけ `BookProps\chrome` を読み込みます。手動で読み込んだ拡張は更新後に同じ場所で再読み込みします。
+2. `vivaldi://extensions` でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」で `tools` の中の `Clipper\dist` を選びます。Book Props は [Chrome ウェブストア](https://chromewebstore.google.com/detail/book-props/nicjffaofhbhahkdmknplongeakgmffp)から入れます。すでに使っている場合は二重に入れないでください。
 3. [Notes Clipper](clipper/NOTES_CLIPPER.md) で文字を選ばずに記事を、選んで言葉を保存し、それぞれ `記事/保存`、`言葉/収集` にノートができることを確認します。[Book Props の接続手順](https://github.com/YukiIto1999/book-props/blob/main/docs/installation.md)に従って接続用フォルダーを選び、所持している本の表示を確認します。Vault 自体を接続用フォルダーに指定しないでください。
+
+**Book Props を手動で使う場合だけ**、このリポジトリのルートで Windows の PowerShell 7 から次を実行します。例のパスはこの PC の `notes` と `tools` に替えます。配置先を確認して `-WhatIf` を外すと、書庫のプラグインと同じ版で `BookProps\chrome` の中身を置き換えます。初回はそのフォルダーを Vivaldi に読み込み、更新後は同じ場所で再読み込みします。`prepare` は手動版の取得も更新もしません。
+
+```powershell
+.\book-props.ps1 -Notes 'D:\Notes' -Tools 'D:\NotesTools' -WhatIf
+```
 
 ### 4. 自動実行を有効にする
 
@@ -68,14 +74,16 @@ bash notes doctor --check-backup
 
 `activate` は設定に応じて、ログオン時と 15 分ごとの双方向同期、毎日 21 時のバックアップと古い世代の整理を登録します。同期する場合はデスクトップの「ノートを同期」を開き、結果が `Sync result: 0` で、Google ドライブへの転送が終わったら、[スマホの同期](sync/README.md#スマホ側android)を再開します。
 
-**配置や役割を変えたときも `activate` が必要です。** Windows のタスクは WSL の設定を直接読みません。`tools` に置く `notes.json` と同期プロファイルに変更を反映し、使わなくなった役割のタスクは削除せず無効にします。同期をやめた場合は同期用のショートカットも削除します。以前の道具や鍵、ノートは移動も削除もしません。両方 `null` でも `bash notes doctor` で以前のタスクが残っていないか確認できます。
+**配置や役割を変えたときも `activate` が必要です。** Windows のタスクは WSL の設定を直接読みません。`tools` に置く `notes.json` と同期プロファイルに変更を反映し、使わなくなった役割のタスクは削除せず無効にします。同期をやめた場合は同期用のショートカットも削除します。以前の道具や鍵、ノートは移動も削除もしません。
+
+両方の役割を外すだけなら、`drive` と `repository` を `null` にして `activate --what-if`、`activate` の順に実行します。`prepare` は不要で、保管庫を取り外した後でも止められます。`activate` はブラウザー拡張を変更しません。
 
 ## 更新と診断
 
 - PowerShell を直接起動するタスクが残っている場合は、下の[旧タスクからの移行](#旧タスクからの移行)に従ってください。
-- コードを更新したら Obsidian を閉じ、`bash notes prepare existing --what-if` で対象を確認し、`bash notes prepare existing` で再配置します。以前の実行先が消えているときは、先にタスクを無効にし、再配置後に内容を確認して `bash notes activate` で登録し直します。
+- 再配置するときは、Obsidian を閉じ、配置先を使うタスクをタスク スケジューラで無効にして実行終了を待ちます。`bash notes prepare existing --what-if` で対象を確認し、`bash notes prepare existing` で再配置します。ノートと設定を確認してから `bash notes activate` で登録し直します。
 - 再配置ではノート、既存の Vault の設定、Unison の同期履歴、登録済みの鍵は置き換えません。`tools` には専用のフォルダーを使い、別の用途の `notes.json` や `config.ps1` を置かないでください。
-- `bash notes doctor` は鍵を開かずに、Vault、プラグイン、道具、拡張、タスク、前回の実行結果を調べます。`--check-backup` を付けると、実際に保存先から最新の世代を読みます。ブラウザー内の許可とペアリング、ノートの内容は判定できません。
+- `bash notes doctor` は鍵を開かずに、Vault、プラグイン、道具、Notes Clipper の配置、タスク、前回の実行結果を調べます。`--check-backup` を付けると、実際に保存先から最新の世代を読みます。ブラウザーで使用中の拡張の版やペアリング、ノートの内容は判定できません。
 - 自動実行の失敗は `tools` の中の `task-errors.log` の日時と終了コードを `Sync\state\notes.log`、`restic\last-run.log` と照合します。[同期の競合](sync/README.md)や[個別のノートの復元](backup/README.md)はそれぞれの手順で扱います。
 - 終了コードは成功が 0、実行失敗が 1、引数の誤りと診断の中断が 2 です。診断の警告だけなら 0 です。ビルドや外部コマンドの失敗時はその終了コードが返ることもあります。
 

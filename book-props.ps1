@@ -24,8 +24,9 @@ try {
   Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip
   if ("sha256:$((Get-FileHash -LiteralPath $zip).Hash)" -ne $asset.digest) { throw 'Book Props の SHA-256 が一致しません。' }
   [IO.Compression.ZipFile]::ExtractToDirectory($zip, "$temp\chrome")
-  if ((Get-Content -LiteralPath "$temp\chrome\manifest.json" -Raw | ConvertFrom-Json).version -ne $version) {
-    throw 'Book Props の版が一致しません。'
+  if ((Get-Content -LiteralPath "$temp\chrome\manifest.json" -Raw | ConvertFrom-Json).version -ne $version -or
+      -not [IO.File]::Exists("$temp\chrome\worker.js")) {
+    throw 'Book Props の版か拡張機能のファイルを確認してください。'
   }
   # 同じ場所に展開し直し、ブラウザー側の拡張 ID と保留中の記録を引き継ぐ。
   $null = robocopy "$temp\chrome" $dest /MIR /XJ /R:2 /W:1 /NJH /NJS /NFL /NDL /NP

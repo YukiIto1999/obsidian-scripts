@@ -54,7 +54,7 @@ Unison と restic は、`install.ps1` が版と SHA-256 を固定して公式の
 
 書庫の Vault で使う [book-props](https://github.com/YukiIto1999/book-props) は、Obsidian のプラグインとブラウザー拡張を MIT ライセンスで公開し、GitHub の Release で配る製品です。
 
-製品のリリースと個人の PC の更新は別々に行います。書庫に復元したプラグインと同じ版の拡張を取得し、以前と同じフォルダへ置きます。拡張の保存場所を変えると、ブラウザーが別の拡張とみなすためです。[接続設定](https://github.com/YukiIto1999/book-props/blob/main/docs/installation.md)は端末ごとに作り、Git にも同期にも含めません。
+拡張はストアから入れます。手動版のファイルがあっても、ブラウザーがその版を使っているとは限りません。手動版を使う場合だけ `book-props.ps1` で書庫のプラグインと同じ版を取得します。保存場所を変えるとブラウザーが別の拡張とみなすので、更新も同じフォルダーに行います。[接続設定](https://github.com/YukiIto1999/book-props/blob/main/docs/installation.md)は端末ごとに作り、Git にも同期にも含めません。
 
 ## 復元と同期の開始を分ける
 

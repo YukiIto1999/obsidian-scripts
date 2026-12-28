@@ -63,7 +63,7 @@ try {
   $drive = $layout.Drive
   $repository = $layout.Repository
   $runner = "$root\ScriptTask.exe"
-  $reinstall = 'bash notes prepare existing で配置し直してください。'
+  $reinstall = '配置先を使うタスクを無効にして実行終了を待ち、bash notes prepare existing で配置し直してください。確認後に bash notes activate で再開します。'
 
   # 使わなくなった役割も含め、未接続のドライブを調べる前に古い予定を確認する。
   $scheduler = New-Object -ComObject Schedule.Service
@@ -89,10 +89,7 @@ try {
   if ($drive) { Show-Check $drive ([IO.Directory]::Exists($drive)) 'Google ドライブの接続先を確認してください。' }
   if ($repository) { Show-Check $repository ([IO.Directory]::Exists($repository)) 'バックアップ用ディスクを接続し、保存先を確認してください。' }
 
-  $companion = Read-NotesMetadata "$root/BookProps/chrome/manifest.json"
-  Show-Check 'Book Props 拡張機能の配置ファイル' ($companion.version -is [string] -and $companion.version -match '^\d+(\.\d+){0,3}$' -and
-    [IO.File]::Exists("$root/BookProps/chrome/worker.js")) 'bash notes prepare existing で配置してください。'
-  $issues = @(Get-NotesVaultProblems -Vaults "$PSScriptRoot/vaults" -Notes $notes -Drive $drive -BookPropsVersion $companion.version)
+  $issues = @(Get-NotesVaultProblems -Vaults "$PSScriptRoot/vaults" -Notes $notes -Drive $drive)
   Show-Check 'Vault とプラグイン' (!$issues.Count) ("vaults/README.md を確認してください。`n  " + ($issues -join "`n  "))
 
   $resticOK = $false
@@ -152,7 +149,7 @@ try {
   $built = "$PSScriptRoot/clipper/dist/manifest.json"
   Show-Check 'Notes Clipper' ((Test-NotesText $built "$root/Clipper/dist/manifest.json") -and
     (Read-NotesMetadata $built).version -match '^\d+(\.\d+){0,3}$' -and
-    [IO.File]::Exists("$root/Clipper/dist/popup.js") -and [IO.File]::Exists("$root/Clipper/dist/background.js")) 'bash notes prepare existing でビルドと配置をやり直してください。'
+    [IO.File]::Exists("$root/Clipper/dist/popup.js") -and [IO.File]::Exists("$root/Clipper/dist/background.js")) $reinstall
   '[warn] vivaldi://extensions で両方の拡張機能が有効か確認してください。Book Props は使用中の版と接続状態を確認し、未接続の場合だけペアリングしてください。'
 }
 catch {

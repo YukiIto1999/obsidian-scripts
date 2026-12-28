@@ -71,7 +71,7 @@ nix shell nixpkgs#nodejs_24 -c bash -c 'npm ci && npm run build:chrome'
 
 出力は `dist` と `builds/notes-clipper-1.7.1-chrome.zip` です。2026-11-28 にこの手順でビルドした `dist` は、それまで Vivaldi が読み込んでいた `D:\NotesTools\Clipper\dist` と全 62 ファイルが一致しました。
 
-リポジトリの直下で `install.ps1` を実行すると、`dist` が `D:\NotesTools\Clipper\dist` へ配置されます。Vivaldi はこのフォルダを「パッケージ化されていない拡張機能」として読み込んでいるので、配置した後に `vivaldi://extensions` で Notes Clipper を再読み込みします。新しい PC では、デベロッパーモードをオンにして「パッケージ化されていない拡張機能を読み込む」から同じフォルダを選びます。
+[ノートの準備](../README.md#更新と診断)で `bash notes prepare existing` を実行すると、ビルドした `dist` が `tools` の `Clipper\dist` へ配置されます。配置した後に `vivaldi://extensions` で Notes Clipper を再読み込みします。新しい PC では、デベロッパーモードをオンにして「パッケージ化されていない拡張機能を読み込む」から同じフォルダを選びます。
 
 ## 公式の更新の取り込み
 

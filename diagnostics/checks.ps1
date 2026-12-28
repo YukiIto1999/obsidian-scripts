@@ -34,7 +34,7 @@ function Test-NotesContent([IO.DirectoryInfo]$Directory) {
 # Drive を省くと、同期しない PC として notes の側だけを調べる。
 function Get-NotesVaultProblems {
   [CmdletBinding()]
-  param([string]$Vaults, [string]$Notes, [string]$Drive, [string]$BookPropsVersion)
+  param([string]$Vaults, [string]$Notes, [string]$Drive)
 
   $folders = @(Get-ChildItem -LiteralPath $Vaults -Directory)
   if (-not $folders.Count) { 'vaults に設定がありません。'; return }
@@ -83,13 +83,8 @@ function Get-NotesVaultProblems {
               $actual.version -isnot [string] -or $actual.version -notmatch '^\d+\.\d+\.\d+([-+][\w.+-]+)?$') {
         "$name の $id に正しい manifest.json がありません。"
       }
-      else {
-        if ($actual.version -cne $expected.version) {
-          Write-Warning "[warn] $name の $id は記録した版 $($expected.version) と異なります。更新内容を確認してください。"
-        }
-        if ($id -eq 'book-props' -and $BookPropsVersion -and $actual.version -cne $BookPropsVersion) {
-          Write-Warning '[warn] Book Props の拡張機能を Vault のプラグインと同じ版にそろえてください。'
-        }
+      elseif ($actual.version -cne $expected.version) {
+        Write-Warning "[warn] $name の $id は記録した版 $($expected.version) と異なります。更新内容を確認してください。"
       }
     }
   }
@@ -126,28 +121,13 @@ function Assert-NotesInstallTarget($Layout, $Tasks, [switch]$PrepareOnly) {
   }
   if (-not $PrepareOnly) { return }
 
-  # 道具の消失後も、スケジューラの予定は残り得る。新規配置と部分的な再配置にも同じ条件を課す。
+  # 登録が残っていれば、ファイルを戻すだけで自動実行が再開しうる。
   foreach ($spec in Get-NotesTaskSpecs $Layout) {
     $task = $Tasks[$spec.Name]
     if (-not $task -or $task.State -eq 'Disabled') { continue }
-    if (-not @($task.Actions | Where-Object {
+    if ($task.Actions | Where-Object {
       ($_.Execute -and (Test-NotesPathWithin $_.Execute $root)) -or $_.Arguments -eq "`"$($spec.Script)`""
-    }).Count) { continue }
-    $safe = $spec.Enabled -and (Test-NotesTaskOwned $spec $task.Actions) -and
-      [IO.File]::Exists($installed) -and (Test-NotesConfigEqual $Layout (Read-NotesConfig $installed)) -and
-      [IO.File]::Exists($spec.Script) -and [IO.File]::Exists($spec.Runner) -and [IO.File]::Exists("$root\config.ps1")
-    if ($safe -and $spec.Schedule -eq 'Backup') {
-      foreach ($file in 'restic.ps1','restic.exe','notes.prf','password.dpapi') {
-        if (-not [IO.File]::Exists("$root\restic\$file")) { $safe = $false; break }
-      }
-    }
-    if ($safe -and $spec.Schedule -eq 'Sync') {
-      $profilePath = "$root\Sync\state\notes.prf"
-      $expected = Get-NotesSyncProfile $Layout ([IO.File]::ReadAllText("$PSScriptRoot\..\sync\notes.prf"))
-      $safe = [IO.File]::Exists("$root\Sync\unison\bin\unison.exe") -and [IO.File]::Exists($profilePath) -and
-        [IO.File]::ReadAllText($profilePath).Replace("`r`n", "`n") -ceq $expected
-    }
-    if (-not $safe) {
+    }) {
       throw "有効なタスク「$($spec.Name)」が配置先を参照しています。タスク スケジューラで無効にし、準備と内容の確認を終えてから bash notes activate を実行してください。"
     }
   }
