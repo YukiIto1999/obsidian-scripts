@@ -26,6 +26,7 @@ try {
   if (Get-NotesVaultProblems $vaults $notes $drive) { throw '両側の Vault と必要なプラグインがそろっているのに失敗しました。' }
 
   [IO.Directory]::Delete("$drive/本棚", $true)
+  if (Get-NotesVaultProblems $vaults $notes) { throw '同期しない PC でも Drive を要求しました。' }
   if (-not (Get-NotesVaultProblems $vaults $notes $drive)) { throw 'Drive に Vault がないのに同期を許可しました。' }
   $null = [IO.Directory]::CreateDirectory("$drive/本棚/.obsidian")
   if (-not (Get-NotesVaultProblems $vaults $notes $drive)) { throw '空の Vault との同期を許可しました。' }
@@ -96,4 +97,12 @@ $sync.Task.Triggers.TimeTrigger.Repetition.Interval = 'PT1H'
 if (-not (Get-NotesTaskProblems $sync $runner 'D:\sync.cmd' Sync)) { throw '同期間隔の違いを見逃しました。' }
 $backup.Task.Triggers.CalendarTrigger.StartBoundary = '2026-01-01T09:00:00'
 if (-not (Get-NotesTaskProblems $backup $runner 'D:\backup.ps1' Backup)) { throw '実行時刻の違いを見逃しました。' }
+if ((Test-NotesTaskActive $false 1) -or -not (Test-NotesTaskActive $true 3) -or -not (Test-NotesTaskActive $false 4)) {
+  throw '使わない役割の予定や実行中のタスクを判定できません。'
+}
+if ((Test-NotesShortcutOwned 'C:\Other\Sync\SyncNotes.cmd' 'C:\道具' 'D:\旧 配置') -or
+    -not (Test-NotesShortcutOwned 'D:\旧 配置\Sync\SyncNotes.cmd' 'C:\道具' 'D:\旧 配置') -or
+    -not (Test-NotesShortcutOwned 'C:\道具\Sync\SyncNotes.cmd' 'C:\道具')) {
+  throw '別のショートカットと以前の同期用ショートカットを区別できません。'
+}
 '診断のテストに合格しました。'

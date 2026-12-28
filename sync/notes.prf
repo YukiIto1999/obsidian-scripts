@@ -1,5 +1,3 @@
-root = D:/Notes
-root = G:/マイドライブ/Vault
 batch = true
 confirmbigdel = true
 mountpoint = 保管
@@ -17,4 +15,3 @@ perms = 0
 dontchmod = true
 times = true
 maxthreads = 4
-logfile = D:/NotesTools/Sync/state/notes.log

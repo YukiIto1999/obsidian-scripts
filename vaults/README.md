@@ -4,7 +4,7 @@
 
 ## 足りない設定を戻す
 
-Obsidian を閉じ、Windows の PowerShell 7 でリポジトリのルートから実行します。`-Notes` には各 Vault が並ぶ親フォルダーを指定します。
+Obsidian を閉じ、Windows の PowerShell 7 でリポジトリのルートから実行します。`-Notes` は必須です。以下の `D:\Notes` は、[PC の設定](../README.md#pc-ごとに配置と役割を決める)の `notes`（各 Vault が並ぶ親フォルダー）に読み替えます。
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\vaults\restore.ps1 -Notes D:\Notes -WhatIf

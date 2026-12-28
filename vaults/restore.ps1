@@ -4,7 +4,7 @@
   既存の Vault に、足りない設定ファイルだけを作る。プラグイン本体と manifest.json は戻さない。
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([ValidateNotNullOrEmpty()][string]$Notes = 'D:\Notes')
+param([Parameter(Mandatory)][string]$Notes)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/portable.ps1"
 

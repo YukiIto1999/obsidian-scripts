@@ -30,10 +30,14 @@ try {
     [IO.File]::WriteAllText("$drive\$file", 'device')
   }
   $source = Join-Path $drive $vaults[-1]
-  $options = @{ Source = 'Drive'; Drive = $drive; Notes = $notes }
+  $config = "$root\notes.json"
+  @{ notes = "$root\通常の配置"; drive = $drive; tools = "$root\Tools"; repository = $null } |
+    ConvertTo-Json | Set-Content -LiteralPath $config
+  $options = @{ Source = 'Drive'; Config = $config; Notes = $notes }
   & $restore @options -WhatIf
-  if (@(Get-ChildItem -Force -LiteralPath $root).Count -ne 1) { throw '-WhatIf で書き込みました。' }
-  Assert-Rejected { & $restore -Source Drive -Drive $drive -Notes "$source\nested" }
+  if (@(Get-ChildItem -Force -LiteralPath $root).Count -ne 2) { throw '-WhatIf で書き込みました。' }
+  Assert-Rejected { & $restore -Source Drive -Config $config -Notes "$source\nested" }
+  Assert-Rejected { & $restore -Source Restic -Config $config -Notes $notes }
   if (Test-Path -LiteralPath "$source\nested") { throw '復元元の中に書き込みました。' }
 
   [void][IO.Directory]::CreateDirectory($notes)
@@ -62,7 +66,7 @@ try {
   $lock = [IO.File]::Open("$source\[sample].md", 'Open', 'Read', 'None')
   try { Assert-Rejected { & $restore @options } }
   finally { $lock.Dispose() }
-  if (@(Get-ChildItem -Force -LiteralPath $root).Count -ne 2) { throw '失敗時に復元先か作業用フォルダーが残りました。' }
+  if (@(Get-ChildItem -Force -LiteralPath $root).Count -ne 3) { throw '失敗時に復元先か作業用フォルダーが残りました。' }
 
   & $restore @options
   foreach ($vault in $vaults) {

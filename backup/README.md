@@ -1,6 +1,6 @@
 # バックアップ
 
-`D:\Notes` を毎晩 21 時に restic 0.19.1 で暗号化し、`E:\NotesBackups\restic-notes` に保存します。同期では削除も相手に伝わるので、消したノートを取り戻すにはバックアップを使います。
+[PC の設定](../README.md#pc-ごとに配置と役割を決める)の `notes` を毎晩 21 時に restic 0.19.1 で暗号化し、`repository` に保存します。`repository` が `null` の PC では、この手順も鍵も不要です。同期では削除も相手に伝わるので、消したノートを取り戻すにはバックアップを使います。以下のドライブ文字とパスはデスクトップの例です。
 
 ## パスワード
 
@@ -11,6 +11,7 @@
 ```bash
 '/mnt/c/Program Files/PowerShell/7/pwsh.exe' -NoProfile -NonInteractive -ExecutionPolicy Bypass \
   -File "$(wslpath -w "$PWD/backup/set-password.ps1")" \
+  -Config "$(wslpath -w "$(realpath -e -- "${NOTES_CONFIG-/etc/dotfiles/notes.json}")")" \
   < /run/secrets/notes/restic_password
 ```
 
@@ -18,13 +19,14 @@
 
 ## 確かめ方
 
-以下の PowerShell の例は、このリポジトリのルートから Windows の PowerShell 7 で実行します。restic はあらかじめ `D:\NotesTools\restic\restic.exe` に配置しておきます。
+以下の例は、`bash notes prepare` で restic を配置した後、このリポジトリのルートから Windows の PowerShell 7 で実行します。`$config` には設定ファイルの Windows パスを指定します。例では `tools` の中の配置済みの写しを使います。配置を変えたときは、古い写しを使わず `bash notes doctor` で一致を確認してください。
 
 ```powershell
-& .\backup\check.ps1
+$config = 'D:\NotesTools\notes.json'
+& .\backup\check.ps1 -Config $config
 ```
 
-パスワードを復号してリポジトリを開き、タグ `notes` が付いた最新の世代の `/D/Notes` に、[同期プロファイル](../sync/notes.prf)の Vault がそろっているかを確認します。成功すると世代の ID の先頭 8 文字が表示されます。ロックやキャッシュは作りません。ノートの中身までは検査しません。
+パスワードを復号してリポジトリを開き、タグ `notes` が付いた最新の世代に、[同期プロファイル](../sync/notes.prf)の Vault がそろっているかを確認します。保存した PC のパスを世代の記録から取得するため、新しい PC の `notes` は元と違っても構いません。成功すると世代の ID の先頭 8 文字とパスが表示されます。ロックやキャッシュは作りません。ノートの中身までは検査しません。
 
 ## 復元
 
@@ -33,11 +35,11 @@
 Obsidian を閉じ、同期とバックアップのタスクを登録する前に実行します。`D:\Notes` が既にある場合は、空でも復元しません。`-WhatIf` で復元元と復元先を確認してから、同じコマンドから `-WhatIf` を外して実行します。
 
 ```powershell
-& .\backup\restore.ps1 -Source Restic -WhatIf
+& .\backup\restore.ps1 -Config $config -Source Restic -WhatIf
 ```
 
-- `-Source Restic` は、上の確認に通った世代の `/D/Notes` を復元します。プラグイン本体、設定、画面の状態も、保存されていれば戻ります。実行時に `restic restore --verify` で復元したファイルの内容を照合します。`-WhatIf` ではファイルを取り出しません。
-- `-Source Drive` は、`G:\マイドライブ\Vault` から同期対象だけをコピーします。`workspace.json` や書庫の book-props の接続情報など、プロファイルの `ignore` に該当するものは写しません。復元後に端末ごとの接続を設定し直してください。
+- `-Source Restic` は、上の確認に通った世代の Vault を復元します。プラグイン本体、設定、画面の状態も、保存されていれば戻ります。実行時に `restic restore --verify` で復元したファイルの内容を照合します。`-WhatIf` ではファイルを取り出しません。
+- `-Source Drive` は、設定の `drive` から同期対象だけをコピーします。`workspace.json` や書庫の book-props の接続情報など、プロファイルの `ignore` に該当するものは写しません。復元後に端末ごとの接続を設定し直してください。
 
 実行時は復元先の隣に作業用フォルダーを作ります。各 Vault に `.obsidian` と、その外（`.trash` を除く）に Markdown のノートがあることを確認してから、作業用フォルダーを `D:\Notes` に移します。Vault の過不足やリンク、読み取りエラーがあれば移しません。同期もタスクの登録もしません。途中で PC が停止した場合は、再実行する前に `D:\Notes` と、隣に残っている `.notes-restore-…` の内容を確認してください。
 
@@ -46,7 +48,7 @@ Obsidian を閉じ、同期とバックアップのタスクを登録する前�
 既存の `D:\Notes` に復元データを重ねると、その変更がスマホにも伝わります。最新の世代なら、別の未作成のフォルダーを指定して取り出し、必要なノートだけを選んでください。
 
 ```powershell
-& .\backup\restore.ps1 -Source Restic -Notes D:\Notes-Recovered
+& .\backup\restore.ps1 -Config $config -Source Restic -Notes D:\Notes-Recovered
 ```
 
 古い世代は WSL から選べます。`snapshots` で ID を確認し、次の例の `ID` と置き換えます。

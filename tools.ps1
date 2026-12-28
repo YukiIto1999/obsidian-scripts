@@ -1,7 +1,8 @@
-# 配布物と展開した実行ファイルを、導入時と診断時に同じ値で照合する。
+# 配布物と展開した実行ファイルを、導入時と診断時に同じ値で照合する。Role はその道具を使う役割。
 function Get-NotesTools([string]$root) {
   @{
     Name      = 'Unison 2.54.0'
+    Role      = 'Sync'
     Url       = 'https://github.com/bcpierce00/unison/releases/download/v2.54.0/unison-2.54.0-windows-x86_64.zip'
     ZipSha256 = '8E0C9070824DC7E3F207D54C8AFDEC1AF55AC26AF2740D0D5D7B6E00C44D5FAB'
     Exe       = "$root\Sync\unison\bin\unison.exe"
@@ -11,6 +12,7 @@ function Get-NotesTools([string]$root) {
   }
   @{
     Name      = 'restic 0.19.1'
+    Role      = 'Backup'
     Url       = 'https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_windows_amd64.zip'
     ZipSha256 = 'DA948AD707ED690426473AABA2046CD61F8F90F6F0E7DAB6BE0D5796531DE67D'
     Exe       = "$root\restic\restic.exe"

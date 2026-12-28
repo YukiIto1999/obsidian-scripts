@@ -1,35 +1,35 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-  Google ドライブか restic の最新の世代から、存在しないフォルダーへ Vault を復元する。
+  設定の drive か repository の最新の世代から、存在しないフォルダーへ Vault を復元する。
+.PARAMETER Notes
+  復元先。省略すると設定の notes。一部だけを取り出すときは、未作成の別のフォルダーを指定する。
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'None')]
 param(
+  [Parameter(Mandatory)][string]$Config,
   [ValidateSet('Drive', 'Restic')][string]$Source,
-  [string]$Notes = 'D:\Notes',
-  [string]$Drive = 'G:\マイドライブ\Vault',
-  [string]$Tools = 'D:\NotesTools',
-  [string]$Repository = 'E:\NotesBackups\restic-notes'
+  [string]$Notes
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Source) { throw '-Source Drive または -Source Restic を指定してください。' }
 . "$PSScriptRoot\restic.ps1"
 
-$Notes = Get-LocalPath $Notes
-Assert-RecoveryTasksDisabled $Notes
+$layout = Read-NotesConfig $Config
+$Drive = $layout.Drive
+$Tools = $layout.Tools
+$Repository = $layout.Repository
+Assert-NotesSource $layout $Source
+$Notes = Get-LocalPath $(if ($Notes) { $Notes } else { $layout.Notes })
+Assert-RecoveryTasksDisabled $layout $Notes
 $parent = [IO.Directory]::GetParent($Notes)
 Assert-NoLink $parent.FullName
 if ((Test-Path -LiteralPath $Notes) -or [IO.DriveInfo]::new($parent.Root.FullName).DriveType -eq 'Network') {
   throw "復元先にはローカルの未作成のフォルダーを指定してください: $Notes"
 }
-$Drive = Get-LocalPath $Drive
-$Tools = Get-LocalPath $Tools
-$Repository = Get-LocalPath $Repository
-if ($Notes -eq 'D:\Notes' -and ($Drive -ne 'G:\マイドライブ\Vault' -or $Tools -ne 'D:\NotesTools' -or $Repository -ne 'E:\NotesBackups\restic-notes')) {
-  throw '復元元を変更するときは、-Notes で本番以外の復元先を指定してください。'
-}
-foreach ($root in $Drive, $Tools, $Repository, 'G:\マイドライブ\Vault', 'D:\NotesTools', 'E:\NotesBackups\restic-notes', 'D:\Notes') {
-  if ($Notes.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase) -or ($Notes -eq $root -and $root -ne 'D:\Notes')) {
+# 設定の notes そのものへの復元は許し、その中や、ほかの作業場所と重なる場所には書かない。
+foreach ($root in $Drive, $Tools, $Repository, $layout.Notes) {
+  if ($root -and $Notes -ne $layout.Notes -and ((Test-NotesPathWithin $Notes $root) -or (Test-NotesPathWithin $root $Notes))) {
     throw "復元先が既存の作業場所と重なります: $Notes"
   }
 }
@@ -68,8 +68,8 @@ if ($Source -eq 'Drive') {
   $from = $Drive
 }
 else {
-  $id = Get-NotesSnapshot $Tools $Repository $rules.Vaults
-  $from = "${id}:/D/Notes"
+  $snapshot = Get-NotesSnapshot $Tools $Repository $rules.Vaults
+  $from = "$($snapshot.Id):$($snapshot.Tree)"
 }
 
 $run = $PSCmdlet.ShouldProcess($Notes, "$from からの復元")
@@ -94,7 +94,7 @@ try {
   }
   if ($run) {
     # 移動までの間に復元先が作られても、上書きも入れ子も起こさず失敗する。
-    Assert-RecoveryTasksDisabled $Notes
+    Assert-RecoveryTasksDisabled $layout $Notes
     [IO.Directory]::Move($stage.FullName, $Notes)
     $stage = $null
     "復元しました: $from → $Notes"

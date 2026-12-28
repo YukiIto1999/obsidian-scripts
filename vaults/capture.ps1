@@ -4,7 +4,7 @@
   Vault の設定のうち、公開を許可した項目だけをリポジトリへ写す。
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([ValidateNotNullOrEmpty()][string]$Notes = 'D:\Notes')
+param([Parameter(Mandatory)][string]$Notes)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/portable.ps1"
 

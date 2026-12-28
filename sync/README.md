@@ -1,12 +1,12 @@
 # 同期
 
-`D:\Notes` と `G:\マイドライブ\Vault` を Unison 2.54.0 で双方向に同期します。`G:` から先のクラウドへの転送は Google Drive for desktop が、クラウドとスマホの間はスマホの FolderSync が受け持ちます。
+[PC の設定](../README.md#pc-ごとに配置と役割を決める)の `notes` と `drive` を Unison 2.54.0 で双方向に同期します。`drive` が `null` ならこの PC からは同期しません。クラウドへの転送は Google Drive for desktop が、クラウドとスマホの間はスマホの FolderSync が受け持ちます。以下は `notes` が `D:\Notes`、`drive` が `G:\マイドライブ\Vault`、`tools` が `D:\NotesTools` の場合の例です。
 
 ## file
 
 | file | 配置先 | 役目 |
 |---|---|---|
-| `notes.prf` | `D:\NotesTools\Sync\state\notes.prf` | Unison の profile（同期する 2 つの場所、除外、安全確認） |
+| `notes.prf` | `D:\NotesTools\Sync\state\notes.prf` | 除外と安全確認の規則。配置時にその PC の同期先とログの場所を加える |
 | `sync.cmd` | `D:\NotesTools\Sync\sync.cmd` | Unison を文字の UI で、問い合わせずに 1 回実行する。タスクがこれを呼ぶ |
 | `SyncNotes.cmd` | `D:\NotesTools\Sync\SyncNotes.cmd` | `sync.cmd` を実行して結果を表示し、キーを待つ。デスクトップの「ノートを同期」の実体 |
 

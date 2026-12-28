@@ -16,7 +16,10 @@ Copy-Item -LiteralPath "$repo\vaults\書庫\plugins\book-props\manifest.json" -D
 $version = (Get-Content -Raw -LiteralPath "$book\manifest.json" | ConvertFrom-Json).version
 Invoke-WebRequest "https://github.com/YukiIto1999/book-props/releases/download/$version/main.js" -OutFile "$book\main.js"
 Set-Content -LiteralPath "$book\data.json" -Value '{"grant":"device-only"}'
-$argsSetup = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',"$repo\prepare.ps1",'-Notes',$notes,'-Tools',$tools,'-Drive',$drive)
+$config = "$Root\notes.json"
+$layout = @{ notes = $notes; tools = $tools; drive = $drive; repository = "$Root\保存先" }
+$layout | ConvertTo-Json | Set-Content -LiteralPath $config
+$argsSetup = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',"$repo\prepare.ps1",'-Config',$config)
 $pwsh = "$PSHOME\pwsh.exe"
 & $pwsh @argsSetup -Source Drive -WhatIf
 if ($LASTEXITCODE -ne 0 -or (Test-Path $notes) -or (Test-Path $tools)) { throw 'プレビューで配置が発生したか、プレビューに失敗しました。' }
@@ -38,6 +41,21 @@ if ($LASTEXITCODE -ne 0 -or (Get-Content "$notes\書庫\ノート.md") -ne '編�
     (Get-FileHash "$tools\restic\password.dpapi").Hash -ne $key -or (Get-Content "$tools\Sync\state\ar-test") -ne '前回の同期') {
   throw '再配置でノート、鍵、同期状態のいずれかが変わりました。'
 }
+# 新しい同期専用の配置には restic も鍵も要らない。ダウンロード済みの Unison だけ流用する。
+$layout.tools = "$Root\同期専用"
+$layout.repository = $null
+$layout | ConvertTo-Json | Set-Content -LiteralPath $config
+$null = New-Item -ItemType Directory "$($layout.tools)\Sync"
+Copy-Item -LiteralPath "$tools\Sync\unison" -Destination "$($layout.tools)\Sync" -Recurse
+& $pwsh @argsSetup -Source Existing
+if ($LASTEXITCODE -or (Test-Path -LiteralPath "$($layout.tools)\restic") -or
+    -not (Test-Path -LiteralPath "$($layout.tools)\Sync\state\notes.prf")) { throw '同期専用の配置に失敗しました。' }
+# 配置先の変更は prepare だけでは反映しない。
+$layout.drive = "$Root\新しい同期先"
+$layout | ConvertTo-Json | Set-Content -LiteralPath $config
+& "$repo\install.ps1" -PrepareOnly -Config $config
+if ((Get-Content "$($layout.tools)\notes.json" -Raw | ConvertFrom-Json).drive -ne $drive -or
+    (Get-Content "$($layout.tools)\Sync\state\notes.prf" -Raw) -match '新しい同期先') { throw '登録前に同期先を変更しました。' }
 # タスクと同じランチャーが、空白・日本語のあるパスで子の終了状態を返すこと。
 Set-Content -LiteralPath "$Root\終了 結果.cmd" -Encoding ascii -Value '@exit /b 19'
 $run = Start-Process "$tools\ScriptTask.exe" -ArgumentList "`"$Root\終了 結果.cmd`"" -PassThru -Wait

@@ -22,8 +22,8 @@ Invoke-Check 'PowerShell' {
   }
 }
 Invoke-Check '公開設定' { & "$repo\vaults\check.ps1" }
-foreach ($name in 'vaults','recovery','doctor') { Invoke-Check $name { & "$PSScriptRoot\$name.ps1" } }
-$root = [IO.Directory]::CreateTempSubdirectory('Notes test ').FullName
+foreach ($name in 'config','vaults','recovery','doctor') { Invoke-Check $name { & "$PSScriptRoot\$name.ps1" } }
+$root = [IO.Directory]::CreateTempSubdirectory('ノート test ').FullName
 try {
   Invoke-Check 'setup' { & "$PSScriptRoot\setup.ps1" -Root $root }
   if ($failed.Contains('setup')) {

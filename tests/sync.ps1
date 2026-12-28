@@ -4,9 +4,10 @@ $ErrorActionPreference = 'Stop'
 $local = "$Root\Notes"
 $drive = "$Root\ドライブ"
 $sync = "$Root\Tools\Sync"
-# 実機のパスをすべて一時領域に置き換えた専用 profile。同期の規則は配備したものを使う。
-$rules = Get-Content -LiteralPath "$sync\state\notes.prf" | Where-Object { $_ -notmatch '^(root|logfile)\s*=' }
-@("root = $local", "root = $drive", "logfile = $Root\sync.log") + $rules | Set-Content -LiteralPath "$sync\state\notes.prf" -Encoding utf8NoBOM
+# 配置した profile をそのまま使う。実行前に一時領域以外のパスがないことを検査する。
+$profileLines = Get-Content -LiteralPath "$sync\state\notes.prf" | Where-Object { $_ -match '^(root|logfile)\s*=' }
+$expected = @("root = $local", "root = $drive", "logfile = $sync\state\notes.log") -replace '\\', '/'
+if (Compare-Object $expected $profileLines -CaseSensitive) { throw '同期先かログの場所が一時領域ではありません。' }
 # 初回同期では、本文が同じでも更新時刻が違えば Unison は属性の競合を報告する。
 Copy-Item -LiteralPath "$local\書庫\ノート.md" -Destination "$drive\書庫\ノート.md" -Force
 Set-Content -LiteralPath "$local\記事\記事.md" -Value '新しい記事'

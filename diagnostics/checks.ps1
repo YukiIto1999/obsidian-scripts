@@ -30,6 +30,7 @@ function Test-NotesContent([IO.DirectoryInfo]$Directory) {
 }
 
 # 同期を始められない理由を 1 行ずつ返す。自動更新で生じる版の違いは警告だけにする。
+# Drive を省くと、同期しない PC として notes の側だけを調べる。
 function Get-NotesVaultProblems {
   [CmdletBinding()]
   param([string]$Vaults, [string]$Notes, [string]$Drive, [string]$BookPropsVersion)
@@ -40,7 +41,7 @@ function Get-NotesVaultProblems {
     $name = $folder.Name
     $source = $folder.FullName
     $target = "$Notes/$name/.obsidian"
-    foreach ($rootPath in $Drive, $Notes) {
+    foreach ($rootPath in @($Drive, $Notes).Where({ $_ })) {
       if (-not [IO.Directory]::Exists("$rootPath/$name/.obsidian") -or -not (Test-NotesContent "$rootPath/$name")) {
         "$rootPath の $name に .obsidian またはノートがありません。"
       }
@@ -89,6 +90,98 @@ function Get-NotesVaultProblems {
           Write-Warning '[warn] Book Props の拡張機能を Vault のプラグインと同じ版にそろえてください。'
         }
       }
+    }
+  }
+}
+
+# 配置先の Unison の profile。同期の規則は sync/notes.prf、2 つの root とログの場所は設定から作る。
+function Get-NotesSyncProfile($Config, [string]$Rules) {
+  $roots = "root = $($Config.Notes)`nroot = $($Config.Drive)`n"
+  $log = "logfile = $($Config.Tools)\Sync\state\notes.log`n"
+  $roots.Replace('\', '/') + $Rules.Replace("`r`n", "`n").TrimEnd("`n") + "`n" + $log.Replace('\', '/')
+}
+
+# 役割ごとのタスク。Enabled が偽の役割は、この PC で登録したままにしない。
+function Get-NotesTaskSpecs($Config) {
+  $runner = "$($Config.Tools)\ScriptTask.exe"
+  [pscustomobject]@{
+    Name = 'Notes Vault 同期'; Schedule = 'Sync'; Enabled = [bool]$Config.Drive; Runner = $runner
+    Script = "$($Config.Tools)\Sync\sync.cmd"; Description = "$($Config.Notes) の Vault を $($Config.Drive) と同期"
+  }
+  [pscustomobject]@{
+    Name = 'Notes restic バックアップ'; Schedule = 'Backup'; Enabled = [bool]$Config.Repository; Runner = $runner
+    Script = "$($Config.Tools)\restic\backup.ps1"; Description = "$($Config.Notes) を $($Config.Repository) へ暗号化して世代保存"
+  }
+}
+
+# タスクを無効にした直後でも、実行待ち (2) や実行中 (4) の処理が残る場合がある。
+function Test-NotesTaskActive([bool]$Enabled, [int]$State) {
+  $Enabled -or $State -in 2,4
+}
+
+# 同じ名前でも別のコマンドを起動するタスクは書き換えない。以前の配置先からの移動は許す。
+function Test-NotesTaskOwned($Spec, $Actions) {
+  if (@($Actions).Count -ne 1 -or $Actions[0].Execute -notlike '?:\*\ScriptTask.exe') { return $false }
+  $previous = [IO.Path]::GetDirectoryName($Actions[0].Execute)
+  $relative = $Spec.Script.Substring([IO.Path]::GetDirectoryName($Spec.Runner).Length)
+  $Actions[0].Arguments -eq "`"$previous$relative`""
+}
+
+# 名前だけでは判定しない。以前の配置は、確認済みの同期タスクの実行先を根拠にする。
+function Test-NotesShortcutOwned([string]$TargetPath, [string]$Root, [string]$PreviousRoot) {
+  $TargetPath -eq "$Root\Sync\SyncNotes.cmd" -or ($PreviousRoot -and $TargetPath -eq "$PreviousRoot\Sync\SyncNotes.cmd")
+}
+
+function Get-NotesRegisteredTasks {
+  $tasks = @{}
+  foreach ($task in Get-ScheduledTask -TaskPath '\') {
+    if ($task.TaskName -in 'Notes Vault 同期','Notes restic バックアップ') { $tasks[$task.TaskName] = $task }
+  }
+  $tasks
+}
+
+# 旧版は tools 直下に設定を置いていない。初回に既存の同名ファイルを引き継がない。
+function Assert-NotesInstallTarget($Layout, $Tasks, [switch]$PrepareOnly) {
+  $root = $Layout.Tools
+  $owner = "$root\.obsidian-scripts"
+  $installed = "$root\notes.json"
+  foreach ($path in $root, $owner, $installed, "$root\config.ps1") {
+    if ((Test-Path -LiteralPath $path) -and ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) {
+      throw "配置先にリンクを指定できません: $path"
+    }
+  }
+  if (Test-Path -LiteralPath $owner) {
+    if (-not [IO.File]::Exists($owner) -or [IO.File]::ReadAllText($owner) -cne 'obsidian-scripts') {
+      throw "配置先の所有を確認できません: $root"
+    }
+  } elseif ((Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath "$root\config.ps1")) {
+    throw "別の notes.json または config.ps1 を上書きできません。tools に専用のフォルダーを指定してください: $root"
+  }
+  if (-not $PrepareOnly) { return }
+
+  # 道具の消失後も、スケジューラの予定は残り得る。新規配置と部分的な再配置にも同じ条件を課す。
+  foreach ($spec in Get-NotesTaskSpecs $Layout) {
+    $task = $Tasks[$spec.Name]
+    if (-not $task -or $task.State -eq 'Disabled') { continue }
+    if (-not @($task.Actions | Where-Object {
+      ($_.Execute -and (Test-NotesPathWithin $_.Execute $root)) -or $_.Arguments -eq "`"$($spec.Script)`""
+    }).Count) { continue }
+    $safe = $spec.Enabled -and (Test-NotesTaskOwned $spec $task.Actions) -and
+      [IO.File]::Exists($installed) -and (Test-NotesConfigEqual $Layout (Read-NotesConfig $installed)) -and
+      [IO.File]::Exists($spec.Script) -and [IO.File]::Exists($spec.Runner) -and [IO.File]::Exists("$root\config.ps1")
+    if ($safe -and $spec.Schedule -eq 'Backup') {
+      foreach ($file in 'restic.ps1','restic.exe','notes.prf','password.dpapi') {
+        if (-not [IO.File]::Exists("$root\restic\$file")) { $safe = $false; break }
+      }
+    }
+    if ($safe -and $spec.Schedule -eq 'Sync') {
+      $profilePath = "$root\Sync\state\notes.prf"
+      $expected = Get-NotesSyncProfile $Layout ([IO.File]::ReadAllText("$PSScriptRoot\..\sync\notes.prf"))
+      $safe = [IO.File]::Exists("$root\Sync\unison\bin\unison.exe") -and [IO.File]::Exists($profilePath) -and
+        [IO.File]::ReadAllText($profilePath).Replace("`r`n", "`n") -ceq $expected
+    }
+    if (-not $safe) {
+      throw "有効なタスク「$($spec.Name)」が配置先を参照しています。タスク スケジューラで無効にし、準備と内容の確認を終えてから bash notes activate を実行してください。"
     }
   }
 }

@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
+config=${NOTES_CONFIG-/etc/dotfiles/notes.json}
+[[ -z $config || $config == /* ]] || config="$PWD/$config"
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 usage() {
   cat <<'EOF'
 bash notes prepare drive|restic|existing [--what-if]  復元または更新。タスクは登録しない
-bash notes activate [--what-if]                       同期と世代バックアップを登録
+bash notes activate [--what-if]                       設定に従い同期と世代バックアップを登録・無効化
 bash notes doctor [--check-backup]                    Windows の配置を診断
 bash notes check                                      ビルドと隔離テスト
+
+設定は /etc/dotfiles/notes.json（NOTES_CONFIG で WSL のファイルを指定できます）。
+drive が null なら同期なし、repository が null ならバックアップなし。check は設定不要です。
 EOF
 }
 invalid() { usage >&2; exit 2; }
@@ -34,6 +39,11 @@ windows() {
 build() {
   (cd clipper && nix shell nixpkgs#nodejs_24 -c bash -ec 'npm ci --ignore-scripts --no-audit --no-fund && npm run build:chrome -- --output-clean')
 }
+if [[ $1 != check ]]; then
+  [[ -f $config && -r $config ]] || { echo "設定ファイルが読めません: $config（NOTES_CONFIG で指定できます）" >&2; exit 1; }
+  config=$(realpath -e -- "$config")
+  config=$(wslpath -w "$config")
+fi
 options=()
 case "${!#}" in
   --what-if) options=(-WhatIf) ;;
@@ -43,7 +53,8 @@ case $1 in
   prepare)
     input=/dev/null
     if [[ $# == 2 ]]; then
-      if [[ ! -f /mnt/d/NotesTools/restic/password.dpapi ]]; then
+      need=$(windows prepare.ps1 -Config "$config" -Source "$2" -Preflight </dev/null)
+      if [[ ${need%$'\r'} == password ]]; then
         input=/run/secrets/notes/restic_password
         [[ -s $input && -r $input ]] || { echo "dotfiles-wsl で $input を配備してください。" >&2; exit 1; }
       fi
@@ -51,8 +62,8 @@ case $1 in
     else
       echo '予定: WSL で Notes Clipper をビルド（npm ci、build:chrome）'
     fi
-    windows prepare.ps1 -Source "$2" "${options[@]}" < "$input" ;;
-  activate) windows install.ps1 "${options[@]}" ;;
-  doctor) windows doctor.ps1 "${options[@]}" ;;
+    windows prepare.ps1 -Config "$config" -Source "$2" "${options[@]}" < "$input" ;;
+  activate) windows install.ps1 -Config "$config" "${options[@]}" ;;
+  doctor) windows doctor.ps1 -Config "$config" "${options[@]}" ;;
   check) build; windows tests/check.ps1 ;;
 esac
