@@ -16,6 +16,7 @@ Unison は環境変数 `UNISON` が指す `D:\NotesTools\Sync\state` を作業�
 
 - `mountpoint` には 5 つの Vault を並べています。どれかが片側で見つからないとき（`G:` がまだ見えていないときなど）、Unison は同期を止めます。空の `G:` と比べて、`D:` のノートを消す変更を伝えないための安全確認です。Vault を増やしたら、ここにも足します。
 - `confirmbigdel` は、同期する場所の片側の中身が丸ごと消えたように見えるときに同期を止めます。
+- 転送中に元のノートが更新されるなどして転送に失敗すると、Unison は失敗したファイルだけを両側で調べ直し、最大 2 回再試行します。転送できないままなら終了コードは `2` です。
 - 次のファイルは端末ごとに違うので、同期しません。
   - `workspace.json`、`workspace-mobile.json`（Obsidian の画面の状態）
   - `書庫/.obsidian/plugins/book-props/data.json`（その PC の接続設定）。既にドライブにある古い写しは削除しません。スマホの FolderSync でも同じファイルを除外します。
@@ -27,7 +28,7 @@ Unison は環境変数 `UNISON` が指す `D:\NotesTools\Sync\state` を作業�
 
 - 自動：タスク「Notes Vault 同期」が 15 分ごととログオン時に動きます。
 - 手動：デスクトップの「ノートを同期」を開くと、結果（`Sync result: 0` が成功）とログの場所が出ます。
-- ログ：`D:\NotesTools\Sync\state\notes.log` の最後に `Synchronization complete`、転送・スキップ・失敗の件数が出ます。
+- ログ：`D:\NotesTools\Sync\state\notes.log` に転送・スキップ・失敗の件数が出ます。`Synchronization incomplete` の後に再試行したときは、最後の結果は再試行した分だけです。同じ回に `skipped` があれば、再試行が成功しても競合は残ります。
 
 Windows の同期が終わっても、Google ドライブがクラウドへ送り終えるまでは他の端末に届きません。
 

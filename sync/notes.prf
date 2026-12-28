@@ -1,4 +1,5 @@
 batch = true
+retry = 2
 confirmbigdel = true
 mountpoint = 保管
 mountpoint = 記事
