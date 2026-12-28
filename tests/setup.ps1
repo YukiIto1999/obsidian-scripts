@@ -56,6 +56,12 @@ $layout | ConvertTo-Json | Set-Content -LiteralPath $config
 & "$repo\install.ps1" -PrepareOnly -Config $config
 if ((Get-Content "$($layout.tools)\notes.json" -Raw | ConvertFrom-Json).drive -ne $drive -or
     (Get-Content "$($layout.tools)\Sync\state\notes.prf" -Raw) -match '新しい同期先') { throw '登録前に同期先を変更しました。' }
+# 実行ファイルのハッシュが正しくても、隣の DLL がなければ起動できない。
+. "$repo\tools.ps1"
+$unison = Get-NotesTools $layout.tools | Where-Object { $_.Role -eq 'Sync' }
+if (-not (Test-NotesToolInstalled $unison)) { throw '配置した Unison を認識できません。' }
+[IO.File]::Delete("$($layout.tools)\Sync\unison\bin\libwinpthread-1.dll")
+if (Test-NotesToolInstalled $unison) { throw '必要な DLL がない Unison を使えると判定しました。' }
 # タスクと同じランチャーが、空白・日本語のあるパスで子の終了状態を返すこと。
 Set-Content -LiteralPath "$Root\終了 結果.cmd" -Encoding ascii -Value '@exit /b 19'
 $run = Start-Process "$tools\ScriptTask.exe" -ArgumentList "`"$Root\終了 結果.cmd`"" -PassThru -Wait

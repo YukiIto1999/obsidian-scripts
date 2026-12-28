@@ -90,7 +90,7 @@ try {
   if ($repository) { Show-Check $repository ([IO.Directory]::Exists($repository)) 'バックアップ用ディスクを接続し、保存先を確認してください。' }
 
   $companion = Read-NotesMetadata "$root/BookProps/chrome/manifest.json"
-  Show-Check 'Book Props 拡張機能' ($companion.version -is [string] -and $companion.version -match '^\d+(\.\d+){0,3}$' -and
+  Show-Check 'Book Props 拡張機能の配置ファイル' ($companion.version -is [string] -and $companion.version -match '^\d+(\.\d+){0,3}$' -and
     [IO.File]::Exists("$root/BookProps/chrome/worker.js")) 'bash notes prepare existing で配置してください。'
   $issues = @(Get-NotesVaultProblems -Vaults "$PSScriptRoot/vaults" -Notes $notes -Drive $drive -BookPropsVersion $companion.version)
   Show-Check 'Vault とプラグイン' (!$issues.Count) ("vaults/README.md を確認してください。`n  " + ($issues -join "`n  "))
@@ -98,8 +98,8 @@ try {
   $resticOK = $false
   foreach ($tool in Get-NotesTools $root) {
     if (($tool.Role -eq 'Sync' -and -not $drive) -or ($tool.Role -eq 'Backup' -and -not $repository)) { continue }
-    $ok = [IO.File]::Exists($tool.Exe) -and (Get-FileHash -LiteralPath $tool.Exe).Hash -eq $tool.ExeSha256
-    Show-Check "$($tool.Name) の SHA-256" $ok $reinstall
+    $ok = Test-NotesToolInstalled $tool
+    Show-Check "$($tool.Name) の必要なファイルと実行ファイルの SHA-256" $ok $reinstall
     if ($tool.Role -eq 'Backup') { $resticOK = $ok }
   }
   if ($drive) {
@@ -153,7 +153,7 @@ try {
   Show-Check 'Notes Clipper' ((Test-NotesText $built "$root/Clipper/dist/manifest.json") -and
     (Read-NotesMetadata $built).version -match '^\d+(\.\d+){0,3}$' -and
     [IO.File]::Exists("$root/Clipper/dist/popup.js") -and [IO.File]::Exists("$root/Clipper/dist/background.js")) 'bash notes prepare existing でビルドと配置をやり直してください。'
-  '[warn] vivaldi://extensions で両方の拡張機能が有効か確認し、Book Props は Vault と手動でペアリングしてください。'
+  '[warn] vivaldi://extensions で両方の拡張機能が有効か確認してください。Book Props は使用中の版と接続状態を確認し、未接続の場合だけペアリングしてください。'
 }
 catch {
   # 例外の本文には読み込んだデータや引数が含まれ得る。

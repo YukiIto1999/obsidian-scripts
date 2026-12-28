@@ -8,6 +8,7 @@ function Get-NotesTools([string]$root) {
     Exe       = "$root\Sync\unison\bin\unison.exe"
     ExeSha256 = '35C50719ABA21B57AB6A0110A4038C9D5C019EEA24D7F024AF59F1E4D6C1059D'
     # unison.exe は同じ bin の DLL を読むので bin を丸ごと置く。
+    Dll       = "$root\Sync\unison\bin\libwinpthread-1.dll"
     Entry     = 'unison-2.54.0-windows-x86_64/bin/'
   }
   @{
@@ -19,4 +20,9 @@ function Get-NotesTools([string]$root) {
     ExeSha256 = 'B0DD1FD21EEA5D8FE1325F55F7118213C21F36DE8A261E04C0624A5AB9FD7830'
     Entry     = 'restic_0.19.1_windows_amd64.exe'
   }
+}
+
+function Test-NotesToolInstalled([hashtable]$Tool) {
+  [IO.File]::Exists($Tool.Exe) -and (-not $Tool.Dll -or [IO.File]::Exists($Tool.Dll)) -and
+    (Get-FileHash -LiteralPath $Tool.Exe).Hash -eq $Tool.ExeSha256
 }

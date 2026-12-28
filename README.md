@@ -53,7 +53,7 @@ bash notes prepare restic
 ### 3. 復元した内容を確認する
 
 1. Obsidian で各フォルダーを Vault として開き、最近編集したノートと学習の復習履歴を確認します。学習の True Recall と書庫の Book Props が有効か確認します。
-2. `vivaldi://extensions` でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」で `tools` の中の `Clipper\dist` と `BookProps\chrome` を選びます。更新時は同じ場所で再読み込みします。
+2. `vivaldi://extensions` でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」で `tools` の中の `Clipper\dist` を選びます。Book Props はストア版を使っている場合、書庫のプラグインと版がそろっているか確認します。ストア版を使わない場合だけ `BookProps\chrome` を読み込みます。手動で読み込んだ拡張は更新後に同じ場所で再読み込みします。
 3. [Notes Clipper](clipper/NOTES_CLIPPER.md) で文字を選ばずに記事を、選んで言葉を保存し、それぞれ `記事/保存`、`言葉/収集` にノートができることを確認します。[Book Props の接続手順](https://github.com/YukiIto1999/book-props/blob/main/docs/installation.md)に従って接続用フォルダーを選び、所持している本の表示を確認します。Vault 自体を接続用フォルダーに指定しないでください。
 
 ### 4. 自動実行を有効にする
@@ -72,10 +72,20 @@ bash notes doctor --check-backup
 
 ## 更新と診断
 
-- コードを更新したら Obsidian を閉じ、`bash notes prepare existing --what-if` で対象を確認し、`bash notes prepare existing` で再配置します。旧版から初めて移行するときや、以前の実行先が消えているときは、先にタスクを無効にしてから準備し、`activate` をやり直してください。ノート、既存の Vault の設定、Unison の同期履歴、登録済みの鍵は置き換えません。`tools` には専用のフォルダーを使い、別の用途の `notes.json` や `config.ps1` を置かないでください。
+- PowerShell を直接起動するタスクが残っている場合は、下の[旧タスクからの移行](#旧タスクからの移行)に従ってください。
+- コードを更新したら Obsidian を閉じ、`bash notes prepare existing --what-if` で対象を確認し、`bash notes prepare existing` で再配置します。以前の実行先が消えているときは、先にタスクを無効にし、再配置後に内容を確認して `bash notes activate` で登録し直します。
+- 再配置ではノート、既存の Vault の設定、Unison の同期履歴、登録済みの鍵は置き換えません。`tools` には専用のフォルダーを使い、別の用途の `notes.json` や `config.ps1` を置かないでください。
 - `bash notes doctor` は鍵を開かずに、Vault、プラグイン、道具、拡張、タスク、前回の実行結果を調べます。`--check-backup` を付けると、実際に保存先から最新の世代を読みます。ブラウザー内の許可とペアリング、ノートの内容は判定できません。
 - 自動実行の失敗は `tools` の中の `task-errors.log` の日時と終了コードを `Sync\state\notes.log`、`restic\last-run.log` と照合します。[同期の競合](sync/README.md)や[個別のノートの復元](backup/README.md)はそれぞれの手順で扱います。
 - 終了コードは成功が 0、実行失敗が 1、引数の誤りと診断の中断が 2 です。診断の警告だけなら 0 です。ビルドや外部コマンドの失敗時はその終了コードが返ることもあります。
+
+### 旧タスクからの移行
+
+タスク スケジューラで「Notes Vault 同期」「Notes restic バックアップ」の「操作」を確認します。`ScriptTask.exe` を使っていれば移行は不要です。`powershell.exe` を直接起動する旧版は、無効にするだけでは同名のタスクを登録し直せません。
+
+1. 対象のタスクを無効にし、実行中の処理が終わるまで待ちます。引数が以前の `tools` の `Sync\sync.cmd` または `restic\backup.ps1` を呼んでいることを確認します。別の処理なら削除せず、ここで止めます。
+2. 確認した旧タスクを XML にエクスポートし、そのタスクだけを削除します。`tools` も移す場合は、デスクトップの「ノートを同期」が以前の `Sync\SyncNotes.cmd` を開くものなら、ショートカットを別の場所に退避します。
+3. `bash notes prepare existing` で配置し、ノートと同期先を確認してから `bash notes activate --what-if`、`bash notes activate` の順に実行します。`bash notes doctor` で登録を確認します。
 
 ## 変更と公開前の確認
 

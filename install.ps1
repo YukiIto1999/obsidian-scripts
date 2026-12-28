@@ -25,8 +25,7 @@ $settings = Read-NotesConfig $Config
 $root = $settings.Tools
 
 function Install-Tool([hashtable]$Tool) {
-  if ((Test-Path -LiteralPath $Tool.Exe) -and (Get-FileHash -LiteralPath $Tool.Exe).Hash -eq $Tool.ExeSha256 -and
-      (-not $Tool.Entry.EndsWith('/') -or (Test-Path -LiteralPath (Join-Path (Split-Path $Tool.Exe) 'libwinpthread-1.dll')))) {
+  if (Test-NotesToolInstalled $Tool) {
     Write-Host "変更なし: $($Tool.Name)"
     return
   }
@@ -52,7 +51,7 @@ function Install-Tool([hashtable]$Tool) {
     finally { $archive.Dispose() }
   }
   finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
-  if ((Get-FileHash -LiteralPath $Tool.Exe).Hash -ne $Tool.ExeSha256) { throw "$($Tool.Name) の実行ファイルの SHA-256 が一致しません。" }
+  if (-not (Test-NotesToolInstalled $Tool)) { throw "$($Tool.Name) の配置を確認できません。必要なファイルと実行ファイルの SHA-256 を確認してください。" }
   Write-Host "配置しました: $($Tool.Name)"
 }
 
@@ -106,12 +105,11 @@ function Install-ScriptTask {
 function Register-NotesTask($Spec, $Trigger, $Settings) {
   $action = New-ScheduledTaskAction -Execute $Spec.Runner -Argument "`"$($Spec.Script)`""
   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
-  $old = $registeredTasks[$Spec.Name]
-  $previous = @($old.Actions | ForEach-Object { $_.Execute } | Where-Object { $_ -and $_ -ne $Spec.Runner })
+  $previous = $registeredTasks[$Spec.Name].Actions.Execute
   if ($PSCmdlet.ShouldProcess($Spec.Name, 'タスクの登録')) {
     Register-ScheduledTask -TaskName $Spec.Name -Description $Spec.Description -Action $action -Trigger $Trigger -Settings $Settings -Principal $principal -Force | Out-Null
     Write-Host "登録しました: タスク「$($Spec.Name)」"
-    if ($previous) { Write-Host "  以前の実行先 $($previous -join ', ') の予定は置き換えました。" }
+    if ($previous -and $previous -ne $Spec.Runner) { Write-Host "  以前の実行先 $previous の予定は置き換えました。" }
   }
 }
 
@@ -134,7 +132,7 @@ if (-not $PrepareOnly) {
   foreach ($spec in $syncSpec, $backupSpec) {
     $task = $registeredTasks[$spec.Name]
     if (-not $task) { continue }
-    if (-not (Test-NotesTaskOwned $spec $task.Actions)) { throw "同名の別のタスクを変更できません。タスク スケジューラで確認してください: $($spec.Name)" }
+    if (-not (Test-NotesTaskOwned $spec $task.Actions)) { throw "同名のタスクを上書きできません: $($spec.Name)。実行先を確認し、旧版なら README の「旧タスクからの移行」に従ってください。" }
     if ($task.State -in 'Running','Queued') { throw "処理の終了を待ってから再実行してください: $($spec.Name)" }
   }
   $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ノートを同期.lnk'
