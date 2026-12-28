@@ -14,6 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Source) { throw '-Source Drive または -Source Restic を指定してください。' }
 . "$PSScriptRoot\restic.ps1"
+. "$PSScriptRoot\..\tasks.ps1"
 
 $layout = Read-NotesConfig $Config
 $Drive = $layout.Drive
@@ -23,7 +24,9 @@ Assert-NotesSource $layout $Source
 $Notes = Get-LocalPath $(if ($Notes) { $Notes } else { $layout.Notes })
 Assert-RecoveryTasksDisabled $layout $Notes
 $parent = [IO.Directory]::GetParent($Notes)
-Assert-NoLink $parent.FullName
+$ancestor = $parent
+while ($ancestor.Parent -and -not $ancestor.Exists) { $ancestor = $ancestor.Parent }
+Assert-NoLink $ancestor.FullName
 if ((Test-Path -LiteralPath $Notes) -or [IO.DriveInfo]::new($parent.Root.FullName).DriveType -eq 'Network') {
   throw "復元先にはローカルの未作成のフォルダーを指定してください: $Notes"
 }
@@ -35,9 +38,6 @@ foreach ($root in $Drive, $Tools, $Repository, $layout.Notes) {
 }
 
 $rules = Get-NotesProfile
-$vaults = [Collections.Generic.List[string]]::new()
-$settings = @{}
-$content = @{}
 
 # リンクをたどらずに調べる。Drive の実行時だけ、検査と同じ走査でファイルを写す。
 function Read-NotesTree([IO.DirectoryInfo]$Directory, [string]$Relative, [string]$Target) {
@@ -51,13 +51,12 @@ function Read-NotesTree([IO.DirectoryInfo]$Directory, [string]$Relative, [string
     }
     $dest = if ($Target) { [IO.Path]::Combine($Target, $name) }
     if ($item -is [IO.DirectoryInfo]) {
-      if (-not $Relative) { $vaults.Add($name) }
-      if ($path -match '^([^/]+)/\.obsidian$') { $settings[$Matches[1]] = $true }
+      @{ type = 'dir'; path = "/$path" }
       if ($dest) { [void][IO.Directory]::CreateDirectory($dest) }
       Read-NotesTree $item $path $dest
     }
     else {
-      if ($path -match '^([^/]+)/(?!\.obsidian/|\.trash/).+\.md$') { $content[$Matches[1]] = $true }
+      @{ type = 'file'; path = "/$path" }
       if ($dest) { [IO.File]::Copy($item.FullName, $dest) }
     }
   }
@@ -77,20 +76,17 @@ $stage = $null
 $target = ''
 try {
   if ($run) {
+    [void]$parent.Create()
     $stage = New-Item -ItemType Directory -Path (Join-Path $parent.FullName ".notes-restore-$([guid]::NewGuid())")
     $target = $stage.FullName
   }
   if ($Source -eq 'Drive') {
-    Read-NotesTree ([IO.DirectoryInfo]::new($Drive)) '' $target
+    Read-NotesTree ([IO.DirectoryInfo]::new($Drive)) '' $target | Assert-NotesTree $rules.Vaults
   }
   else {
     if (-not $run) { return }
     $null = Invoke-NotesRestic $Tools $Repository @('restore', $from, '--target', $stage.FullName, '--verify', '--no-lock', '--no-cache')
-    Read-NotesTree $stage '' ''
-  }
-  Assert-VaultSet $rules.Vaults $vaults
-  foreach ($vault in $rules.Vaults) {
-    if (-not $settings[$vault] -or -not $content[$vault]) { throw "Vault に .obsidian またはノートがありません: $vault" }
+    Read-NotesTree $stage '' '' | Assert-NotesTree $rules.Vaults
   }
   if ($run) {
     # 移動までの間に復元先が作られても、上書きも入れ子も起こさず失敗する。

@@ -7,23 +7,6 @@ function Assert-NotesSource($Config, [string]$Source) {
   if ($Source -eq 'Restic' -and -not $Config.Repository) { throw '設定の repository が null なので、restic からは復元できません。' }
 }
 
-# 設定の notes へ復元する前に、この配置のタスクが止まっていることを確かめる。
-# 別の道具の場所を実行するタスクは、テストや以前の配置のものなので止めずに知らせる。
-function Assert-RecoveryTasksDisabled($Config, [string]$Notes) {
-  if ($Notes -ne $Config.Notes) { return }
-  $active = @(Get-ScheduledTask -TaskPath '\' | Where-Object {
-    $_.TaskName -in 'Notes Vault 同期', 'Notes restic バックアップ' -and $_.State -ne 'Disabled'
-  })
-  foreach ($task in $active) {
-    # tools を移動していても、以前のタスクが同じ Vault を指していれば止める。
-    if (([string]$task.Description).StartsWith("$Notes ", [StringComparison]::OrdinalIgnoreCase) -or
-        @($task.Actions | Where-Object { $_.Execute -and (Test-NotesPathWithin $_.Execute $Config.Tools) }).Count) {
-      throw '復元前にタスク スケジューラでノートの同期とバックアップを無効にしてください。'
-    }
-    Write-Warning "別の配置のタスク「$($task.TaskName)」が有効です（$(@($task.Actions | ForEach-Object { $_.Execute }) -join ', ')）。復元先と関係しないか確認してください。"
-  }
-}
-
 # restic は Windows の絶対パス D:\Notes をスナップショットの中で /D/Notes として保存する。
 function Get-ResticTree([string]$Path) {
   '/' + (Get-LocalPath $Path).Replace(':', '').Replace('\', '/')
@@ -67,11 +50,16 @@ function Invoke-NotesRestic([string]$Tools, [string]$Repository, [string[]]$Argu
       [Array]::Clear($bytes, 0, $bytes.Length)
       $process.StandardInput.BaseStream.Close()
     }
-    $result = $process.StandardOutput.ReadToEnd()
+    # ls は全ファイルの一覧になる。メモリやログにためず、1 件ずつ検査に渡す。
+    $result = $null
+    if ($Arguments[0] -eq 'ls') {
+      while ($null -ne ($line = $process.StandardOutput.ReadLine())) { $line }
+    }
+    else { $result = $process.StandardOutput.ReadToEnd() }
     $process.WaitForExit()
     if ($Log) { [IO.File]::AppendAllText($Log, $result + $errors.GetAwaiter().GetResult()) }
     if ($process.ExitCode -ne 0) { throw "restic $($Arguments[0]) が失敗しました (exit=$($process.ExitCode))。" }
-    $result
+    if ($null -ne $result) { $result }
   }
   finally { $process.Dispose(); $secure.Dispose() }
 }
@@ -88,7 +76,7 @@ function Backup-Notes([string]$Tools, [string]$Repository, [string]$Notes) {
     $summary = Invoke-NotesRestic $Tools $Repository @('backup', $Notes, '--tag', 'notes-pending', '--exclude', '.trash', '--json', '--quiet') $log |
       ConvertFrom-Json
     if ($summary.snapshot_id -notmatch '^[0-9a-f]{64}$') { throw '保存した世代の ID を取得できません。' }
-    $stage = '保存した Vault の一覧の確認'
+    $stage = '保存した Vault の設定とノートの確認'
     $null = Get-NotesSnapshot $Tools $Repository $vaults $summary.snapshot_id (Get-ResticTree $Notes)
     $stage = 'notes タグの設定'
     $tag = Invoke-NotesRestic $Tools $Repository @('tag', '--set', 'notes', '--json', $summary.snapshot_id) $log
@@ -120,8 +108,30 @@ function Get-NotesProfile([string]$Path = "$PSScriptRoot\..\sync\notes.prf") {
   $profile
 }
 
-function Assert-VaultSet([string[]]$Expected, [string[]]$Actual) {
-  if (-not $Actual -or (Compare-Object $Expected $Actual)) { throw 'Vault の一覧が notes.prf の mountpoint と一致しません。' }
+# restic ls と復元時の走査から、種類と Vault の親を起点とするパスを受け取る。
+function Assert-NotesTree([string[]]$Expected) {
+  begin {
+    $vaults = [Collections.Generic.List[string]]::new()
+    $settings = @{}
+    $content = @{}
+  }
+  process {
+    $path = $_.path
+    if ($_.type -eq 'dir') {
+      if ($path -match '^/([^/]+)$') { $vaults.Add($Matches[1]) }
+      elseif ($path -match '^/([^/]+)/\.obsidian$') { $settings[$Matches[1]] = $true }
+    }
+    elseif ($_.type -eq 'file') {
+      if ($path -match '^/([^/]+)/(?!\.obsidian/|\.trash/).+\.md$') { $content[$Matches[1]] = $true }
+    }
+    else { throw "リンクなど復元できない項目があります: $path" }
+  }
+  end {
+    if (-not $vaults.Count -or (Compare-Object $Expected $vaults)) { throw 'Vault の一覧が notes.prf の mountpoint と一致しません。' }
+    foreach ($vault in $Expected) {
+      if (-not $settings[$vault] -or -not $content[$vault]) { throw "Vault に .obsidian またはノートがありません: $vault" }
+    }
+  }
 }
 
 # 世代と、その中の Vault が並ぶ木を返す。最新の世代は、どの PC のどの場所から保存したものでもよい。
@@ -135,11 +145,13 @@ function Get-NotesSnapshot([string]$Tools, [string]$Repository, [string[]]$Vault
     $Id = $latest[0].id
     $Tree = Get-ResticTree $latest[0].paths[0]
   }
-  $listing = Invoke-NotesRestic $Tools $Repository @('ls', '--no-lock', '--no-cache', '--json', "${Id}:$Tree", '/')
-  $snapshot, $nodes = $listing.Trim() -split '\r?\n' | ForEach-Object { ConvertFrom-Json -InputObject $_ }
-  if ($snapshot.message_type -ne 'snapshot' -or $snapshot.id -ne $Id -or -not $nodes) {
-    throw "世代 $($Id.Substring(0, 8)) の $Tree を確認できません。"
-  }
-  Assert-VaultSet $Vaults @($nodes | Where-Object type -eq 'dir' | ForEach-Object { $_.name })
+  $snapshot = $null
+  Invoke-NotesRestic $Tools $Repository @('ls', '--no-lock', '--no-cache', '--json', "${Id}:$Tree") |
+    ForEach-Object {
+      $entry = ConvertFrom-Json -InputObject $_
+      if ($entry.message_type -eq 'snapshot') { $snapshot = $entry }
+      else { $entry }
+    } | Assert-NotesTree $Vaults
+  if ($snapshot.id -ne $Id) { throw "世代 $($Id.Substring(0, 8)) の $Tree を確認できません。" }
   [pscustomobject]@{ Id = $Id; Tree = $Tree }
 }

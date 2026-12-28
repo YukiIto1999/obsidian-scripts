@@ -9,7 +9,7 @@ $root = Join-Path ([IO.Path]::GetTempPath()) "ノート restic $([guid]::NewGuid
 $localTools = Join-Path $root 'Tools'
 $repository = Join-Path $root 'repository'
 $passwordPath = Join-Path $localTools 'restic/password.dpapi'
-$notes = Join-Path $root 'Notes'
+$notes = Join-Path $root '新しい PC\個人\Notes'
 $config = "$root\notes.json"
 $options = @{ Config = $config }
 $randomInput = [guid]::NewGuid().ToString('N')
@@ -59,7 +59,7 @@ try {
   $result = & "$backup\check.ps1" @options
   if ("$result".Contains($randomInput)) { throw '診断の出力にパスワードが含まれます。' }
   & "$backup\restore.ps1" @options -Source Restic -Notes $notes -WhatIf
-  if (Test-Path -LiteralPath $notes) { throw 'プレビュー中に復元しました。' }
+  if (Test-Path -LiteralPath "$root\新しい PC") { throw 'プレビュー中に復元先を作成しました。' }
   & "$backup\restore.ps1" @options -Source Restic -Notes $notes
   foreach ($vault in $vaults) {
     if ([IO.File]::ReadAllText("$notes\$vault\note.md") -ne $vault -or
@@ -87,6 +87,13 @@ try {
     if (-not (Invoke-Backup) -or (Compare-Object $ids @(Get-CompleteIds))) { throw '不完全な保存を成功として扱いました。' }
   }
   finally { $locked.Dispose() }
+  $vault = "$notes\$($vaults[0])"
+  [IO.File]::Move("$vault\note.md", "$vault\.obsidian\設定.md")
+  if (-not (Invoke-Backup) -or (Compare-Object $ids @(Get-CompleteIds))) { throw '設定内の Markdown だけで正常な世代になりました。' }
+  [IO.File]::Move("$vault\.obsidian\設定.md", "$vault\note.md")
+  [IO.Directory]::Move("$vault\.obsidian", "$root\settings")
+  if (-not (Invoke-Backup) -or (Compare-Object $ids @(Get-CompleteIds))) { throw '設定がない世代が復元対象になりました。' }
+  [IO.Directory]::Move("$root\settings", "$vault\.obsidian")
   [IO.Directory]::Move("$notes\$($vaults[0])", "$root\missing")
   if (-not (Invoke-Backup) -or (Compare-Object $ids @(Get-CompleteIds))) { throw 'Vault の欠けた世代が復元対象になりました。' }
   [IO.Directory]::Move($repository, "$root\disconnected")

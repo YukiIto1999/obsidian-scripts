@@ -1,4 +1,5 @@
 #Requires -Version 7
+. "$PSScriptRoot\..\tasks.ps1"
 
 function Test-NotesText([string]$Source, [string]$Installed) {
   # ReadAllText は BOM を除く。改行以外の空白や大文字小文字の違いは残す。
@@ -101,43 +102,9 @@ function Get-NotesSyncProfile($Config, [string]$Rules) {
   $roots.Replace('\', '/') + $Rules.Replace("`r`n", "`n").TrimEnd("`n") + "`n" + $log.Replace('\', '/')
 }
 
-# 役割ごとのタスク。Enabled が偽の役割は、この PC で登録したままにしない。
-function Get-NotesTaskSpecs($Config) {
-  $runner = "$($Config.Tools)\ScriptTask.exe"
-  [pscustomobject]@{
-    Name = 'Notes Vault 同期'; Schedule = 'Sync'; Enabled = [bool]$Config.Drive; Runner = $runner
-    Script = "$($Config.Tools)\Sync\sync.cmd"; Description = "$($Config.Notes) の Vault を $($Config.Drive) と同期"
-  }
-  [pscustomobject]@{
-    Name = 'Notes restic バックアップ'; Schedule = 'Backup'; Enabled = [bool]$Config.Repository; Runner = $runner
-    Script = "$($Config.Tools)\restic\backup.ps1"; Description = "$($Config.Notes) を $($Config.Repository) へ暗号化して世代保存"
-  }
-}
-
 # タスクを無効にした直後でも、実行待ち (2) や実行中 (4) の処理が残る場合がある。
 function Test-NotesTaskActive([bool]$Enabled, [int]$State) {
   $Enabled -or $State -in 2,4
-}
-
-# 同じ名前でも別のコマンドを起動するタスクは書き換えない。以前の配置先からの移動は許す。
-function Test-NotesTaskOwned($Spec, $Actions) {
-  if (@($Actions).Count -ne 1 -or $Actions[0].Execute -notlike '?:\*\ScriptTask.exe') { return $false }
-  $previous = [IO.Path]::GetDirectoryName($Actions[0].Execute)
-  $relative = $Spec.Script.Substring([IO.Path]::GetDirectoryName($Spec.Runner).Length)
-  $Actions[0].Arguments -eq "`"$previous$relative`""
-}
-
-# 名前だけでは判定しない。以前の配置は、確認済みの同期タスクの実行先を根拠にする。
-function Test-NotesShortcutOwned([string]$TargetPath, [string]$Root, [string]$PreviousRoot) {
-  $TargetPath -eq "$Root\Sync\SyncNotes.cmd" -or ($PreviousRoot -and $TargetPath -eq "$PreviousRoot\Sync\SyncNotes.cmd")
-}
-
-function Get-NotesRegisteredTasks {
-  $tasks = @{}
-  foreach ($task in Get-ScheduledTask -TaskPath '\') {
-    if ($task.TaskName -in 'Notes Vault 同期','Notes restic バックアップ') { $tasks[$task.TaskName] = $task }
-  }
-  $tasks
 }
 
 # 旧版は tools 直下に設定を置いていない。初回に既存の同名ファイルを引き継がない。

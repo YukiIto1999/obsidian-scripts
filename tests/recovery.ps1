@@ -61,6 +61,10 @@ try {
   $link = New-Item -ItemType Junction -Path "$source\link" -Target "$root\outside"
   Assert-Rejected { & $restore @options }
   [IO.Directory]::Delete($link.FullName)
+  $link = New-Item -ItemType Junction -Path "$root\別名" -Target "$root\outside"
+  Assert-Rejected { & $restore -Source Drive -Config $config -Notes "$root\別名\未作成\Notes" }
+  [IO.Directory]::Delete($link.FullName)
+  if (Test-Path -LiteralPath "$root\outside\未作成") { throw 'リンク先に親フォルダーを作成しました。' }
   if ([IO.File]::ReadAllText("$root\outside\keep") -ne 'safe') { throw 'リンク先の内容が変わりました。' }
 
   $lock = [IO.File]::Open("$source\[sample].md", 'Open', 'Read', 'None')
@@ -68,6 +72,7 @@ try {
   finally { $lock.Dispose() }
   if (@(Get-ChildItem -Force -LiteralPath $root).Count -ne 3) { throw '失敗時に復元先か作業用フォルダーが残りました。' }
 
+  $notes = $options.Notes = "$root\個人\Notes"
   & $restore @options
   foreach ($vault in $vaults) {
     if ([IO.File]::ReadAllText("$notes\$vault\[sample].md") -ne $vault -or

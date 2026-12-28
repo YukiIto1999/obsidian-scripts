@@ -10,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 if ([Console]::IsOutputRedirected) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
 $repo = $PSScriptRoot
 . "$repo\backup\restic.ps1"
+. "$repo\diagnostics\checks.ps1"
 $layout = Read-NotesConfig $Config
 $Notes = $layout.Notes
 $Tools = $layout.Tools
@@ -34,7 +35,6 @@ if (-not $WhatIfPreference -and -not (Test-Path -LiteralPath "$repo\clipper\dist
 }
 if ($needsPassword -and $PSCmdlet.ShouldProcess($dpapiPath, '標準入力のパスワードを DPAPI で保存')) {
   if (-not [Console]::IsInputRedirected) { throw 'パスワードを標準入力から渡してください。' }
-  . "$repo\diagnostics\checks.ps1"
   Assert-NotesInstallTarget $layout (Get-NotesRegisteredTasks) -PrepareOnly
   & "$repo\backup\set-password.ps1" -Path $dpapiPath
 }
